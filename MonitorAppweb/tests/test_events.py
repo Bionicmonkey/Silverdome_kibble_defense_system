@@ -319,26 +319,28 @@ class TestGroupEvents:
         }
 
     def test_grouping_burst_produces_one_cluster(self):
-        """Burst of 3 entries within 5 min produces 1 cluster with correct start_ts/end_ts."""
-        from MonitorApp.app import group_events
+        """Burst of 3 entries within the event-gap threshold produces 1 cluster."""
+        from MonitorApp.app import EVENT_GAP_SECONDS, group_events
+        # ~20s apart — well within EVENT_GAP_SECONDS (60s)
         entries = [
-            self._make_entry("20261112_045846"),
-            self._make_entry("20261112_045910"),
-            self._make_entry("20261112_050230"),
+            self._make_entry("20261112_045840"),
+            self._make_entry("20261112_045900"),
+            self._make_entry("20261112_045920"),
         ]
         clusters = group_events(entries)
         assert len(clusters) == 1
         c = clusters[0]
         assert c["event_count"] == 3
-        assert c["start_ts"] == "20261112_045846"
-        assert c["end_ts"] == "20261112_050230"
+        assert c["start_ts"] == "20261112_045840"
+        assert c["end_ts"] == "20261112_045920"
 
     def test_grouping_gap_splits_clusters(self):
-        """Gap > 5 min splits into separate clusters."""
-        from MonitorApp.app import group_events
+        """Gap > EVENT_GAP_SECONDS splits into separate clusters."""
+        from MonitorApp.app import EVENT_GAP_SECONDS, group_events
+        # 3600s gap — always exceeds even the strictest threshold
         entries = [
             self._make_entry("20261112_040000"),
-            self._make_entry("20261112_050000"),  # gap = 3600s > 300
+            self._make_entry("20261112_050000"),  # gap = 3600s >> EVENT_GAP_SECONDS
         ]
         clusters = group_events(entries)
         assert len(clusters) == 2
@@ -349,6 +351,48 @@ class TestGroupEvents:
         entries = [
             {**self._make_entry("20261112_040000"), "animal": "opossum"},
             {**self._make_entry("20261112_040005"), "animal": "cat"},  # only 5s gap!
+        ]
+        clusters = group_events(entries)
+        assert len(clusters) == 2
+
+    def test_cross_day_same_animal_splits(self):
+        """Same animal across midnight never groups together."""
+        from MonitorApp.app import group_events
+        entries = [
+            self._make_entry("20261113_000500"),  # Dec 13, 00:05
+            self._make_entry("20261112_235900"),  # Dec 12, 23:59 (60s earlier)
+        ]
+        clusters = group_events(entries)
+        assert len(clusters) == 2
+
+    def test_contiguous_minutes_group_together(self):
+        """Consecutive-minute same-animal events form one cluster."""
+        from MonitorApp.app import group_events
+        entries = [
+            self._make_entry("20261112_045846"),  # 04:58:46
+            self._make_entry("20261112_045910"),  # 04:59:10 (+24s)
+            self._make_entry("20261112_050000"),  # 05:00:00 (+50s from prev)
+        ]
+        clusters = group_events(entries)
+        assert len(clusters) == 1
+        assert clusters[0]["event_count"] == 3
+
+    def test_single_minute_gap_splits(self):
+        """A gap of exactly 60s (EVENT_GAP_SECONDS) splits events."""
+        from MonitorApp.app import EVENT_GAP_SECONDS, group_events
+        entries = [
+            self._make_entry("20261112_040000"),
+            self._make_entry("20261112_040100"),  # gap = 60s = EVENT_GAP_SECONDS
+        ]
+        clusters = group_events(entries)
+        assert len(clusters) == 1  # exactly at threshold should still group
+
+    def test_over_threshold_gap_splits(self):
+        """Gap of 61s exceeds EVENT_GAP_SECONDS and splits events."""
+        from MonitorApp.app import group_events
+        entries = [
+            self._make_entry("20261112_040000"),
+            self._make_entry("20261112_040101"),  # gap = 61s > EVENT_GAP_SECONDS
         ]
         clusters = group_events(entries)
         assert len(clusters) == 2

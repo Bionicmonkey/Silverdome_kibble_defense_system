@@ -15,18 +15,62 @@ from MonitorApp import config
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-SNAPSHOT_RETRY_COUNT = 3
-SNAPSHOT_RETRY_DELAY_MS = 100
+# Minimum JPEG file size in bytes (valid JPEG must be at least this large).
+MIN_JPEG_SIZE = 68
+
+# Maximum time gap (in seconds) between consecutive events to consider them
+# part of the same animal visit. Events more than 1 minute apart are treated
+# as separate visits, even for the same animal.
+EVENT_GAP_SECONDS = 60
+
+# Number of times to retry reading a potentially-partial snapshot on slower hardware.
+SNAPSHOT_RETRY_COUNT = 10
+
+# Delay between retries — increased for slower Raspberry Pi / Linux deployments.
+SNAPSHOT_RETRY_DELAY_MS = 250
 
 
 def _read_image_with_retry(path, count, delay_ms):
-    """Read an image file with retry-on-lock logic.
+    """Read an image file with retry-on-lock and stability logic.
+
+    On slower hardware (e.g. Raspberry Pi), the detector may still be writing
+    to temp.jpg when this is called. We check for a stable file size and valid
+    JPEG SOI marker before returning data, preventing torn / partial frames.
 
     Returns the raw bytes on success, or None if all retries are exhausted.
     """
+    last_size = -1
     for attempt in range(1, count + 1):
         try:
-            return path.read_bytes()
+            file_size = path.stat().st_size
+            if file_size < MIN_JPEG_SIZE:
+                logger.debug(
+                    "Snapshot attempt %d/%d: file too small (%d bytes); retrying",
+                    attempt, count, file_size,
+                )
+                remaining = count - attempt
+                if remaining > 0:
+                    time.sleep(delay_ms / 1000.0)
+                last_size = -1  # don't match against partial size
+                continue
+
+            # Check for stable file size — detector is likely still writing
+            if file_size == last_size:
+                # Size stable on consecutive check; read and validate JPEG header
+                data = path.read_bytes()
+                if len(data) >= 2 and data[0] == 0xFF and data[1] == 0xD8:
+                    return data
+                logger.warning(
+                    "Snapshot attempt %d/%d: valid size but no JPEG SOI; retrying",
+                    attempt, count,
+                )
+            else:
+                logger.debug("Snapshot size changed (%d -> %d bytes); waiting", last_size, file_size)
+
+            last_size = file_size
+            remaining = count - attempt
+            if remaining > 0:
+                time.sleep(delay_ms / 1000.0)
         except (PermissionError, OSError) as exc:
             remaining = count - attempt
             logger.warning(
@@ -117,9 +161,13 @@ def parse_arm_logs():
 
 
 def group_events(entries):
-    """Group sorted event entries into time clusters using 5-minute gap.
+    """Group sorted event entries into contiguous time clusters.
 
-    Different animal type or date always breaks a cluster.
+    Only consecutive events (in chronological order) that share the same
+    date and animal type, and are within EVENT_GAP_SECONDS of each other,
+    are grouped into a single cluster. Cross-day boundaries always break
+    clusters.
+
     Returns list of cluster dicts with keys: id, start_ts, end_ts, animal,
     event_count, last_modified.
     """
@@ -134,10 +182,16 @@ def group_events(entries):
         gap = (entry["datetime"] - prev["datetime"]).total_seconds()
 
         same_animal = entry["animal"] == prev["animal"]
-        same_date = entry["timestamp"][:8] == prev["timestamp"][:8]
-        close_enough = gap <= 300  # 5 minutes
 
-        if same_animal and same_date and close_enough:
+        # Extract and compare the date portion (YYYYMMDD) explicitly.
+        # The timestamp format is "YYYYMMDD_HHmmss", so [:8] always gives
+        # the date string. Using explicit local variable names to avoid any
+        # slicing confusion.
+        entry_date = entry["timestamp"][:8]
+        prev_date = prev["timestamp"][:8]
+        same_date = entry_date == prev_date
+
+        if same_animal and same_date and gap <= EVENT_GAP_SECONDS:
             current_cluster.append(entry)
         else:
             clusters.append(_make_cluster(current_cluster))
