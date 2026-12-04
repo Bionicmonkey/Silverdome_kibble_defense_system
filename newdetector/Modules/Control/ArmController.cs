@@ -8,7 +8,7 @@ public static class ArmController
 {
     private const int DefaultOpenPosition = 1700;
     private const int DefaultClosedPosition = 0;
-    private const double DefaultWaitAfterMoveSeconds = 10.0;
+    private const double DefaultWaitAfterMoveSeconds = 8.0;
 
     private record ArmControllerConfig(int OpenPosition, int ClosedPosition, int WaitMs);
 

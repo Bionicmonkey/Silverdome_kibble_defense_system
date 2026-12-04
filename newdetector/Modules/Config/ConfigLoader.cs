@@ -165,7 +165,7 @@ public record WebcamConfig
 public record DetectionConfig
 {
     [JsonPropertyName("diff_threshold_percent")]
-    public double DiffThresholdPercent { get; init; } = 0.1;
+    public double DiffThresholdPercent { get; init; } = 0.2;
 
     [JsonPropertyName("scale_max_width")]
     public int ScaleMaxWidth { get; init; } = 800;
@@ -204,7 +204,7 @@ public record ArmConfig
     public int ClosedPosition { get; init; } = 0;
 
     [JsonPropertyName("wait_after_move_seconds")]
-    public double WaitAfterMoveSeconds { get; init; } = 15;
+    public double WaitAfterMoveSeconds { get; init; } = 8;
 }
 
 public record AlarmConfig

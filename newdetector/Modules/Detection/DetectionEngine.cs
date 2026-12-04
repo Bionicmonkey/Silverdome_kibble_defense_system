@@ -21,6 +21,11 @@ public static class DetectionEngine
     private static readonly ConcurrentQueue<(DateTime ts, string label)> _consensusBuffer = new();
     private static readonly object _consensusLock = new();
 
+    // Rolling image buffer — prior 2 consensus frames for opossum evidence capture (IMPR-01).
+    private static readonly ConcurrentQueue<(DateTime ts, byte[] image)> _imageBuffer = new();
+    private static readonly object _imageBufferLock = new();
+    private const int ImageBufferSize = 2; // Prior 2 consensus images
+
     /// <summary>
     /// Number of recent detections to consider when forming a consensus.
     /// Hard-coded at 5 per the user's spec: majority rule (≥3 of N).
@@ -93,6 +98,35 @@ public static class DetectionEngine
         // Multiple detections: if "none" is among them, record "none".
         // Otherwise take the last item (e.g. "opossum" in "cat,opossum") as a conservative marker.
         return animals.Contains("none") ? "none" : animals[animals.Count - 1];
+    }
+
+    /// <summary>
+    /// Stores the current frame as a consensus image in the rolling buffer for later replay.
+    /// Called after consensus is resolved so we only keep images of confirmed detections.
+    /// </summary>
+    private static void StoreConsensusImage(DateTime ts, byte[] frameBytes)
+    {
+        lock (_imageBufferLock)
+        {
+            _imageBuffer.Enqueue((ts, frameBytes));
+            while (_imageBuffer.Count > ImageBufferSize)
+                _imageBuffer.TryDequeue(out _);
+        }
+    }
+
+    /// <summary>
+    /// Retrieves and clears the rolling buffer of stored consensus frames.
+    /// Returns empty array if no frames stored. Thread-safe via lock.
+    /// </summary>
+    public static IReadOnlyList<byte[]> DrainConsensusFrames()
+    {
+        var frames = new List<byte[]>();
+        lock (_imageBufferLock)
+        {
+            while (_imageBuffer.TryDequeue(out var frame))
+                frames.Add(frame.image);
+        }
+        return frames;
     }
 
     /// <summary>
@@ -221,6 +255,10 @@ public static class DetectionEngine
             consensus = voteLabel;
             Console.WriteLine($"[Consensus] Warm-up ({_consensusBuffer.Count}/{ConsensusWindow - 1}), returning raw: {consensus}");
         }
+
+        // IMPR-01: Store this frame for consensus history images (only for non-skipped detections).
+        if (consensus != "none")
+            StoreConsensusImage(DateTime.UtcNow, frameBytes);
 
         return new DetectResult(new List<string> { consensus });
     }

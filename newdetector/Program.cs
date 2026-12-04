@@ -185,9 +185,19 @@ public static class Program
                     }
 
                     
-                    // Save detection state and Ollama call timestamp (EVT-02, EVT-03)
+                    // Save detection state and OLLAMA call timestamp (EVT-02, EVT-03)
                     EventManager.SaveDetectionState("animal");
                     EventManager.SaveLastOllamaCallUtc(DateTime.UtcNow);
+
+                    // IMPR-01: Save consensus history frames when opossum detected.
+                    if (badMatches.Any(animal => animal.Contains("opossum", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        var consensusFrames = DetectionEngine.DrainConsensusFrames();
+                        foreach (var frame in consensusFrames)
+                        {
+                            EventManager.SaveEventJpg(frame, "opossum_consensus");
+                        }
+                    }
 
                     // Save arm event log for arm actions (EVT-04)
                    // EventManager.SaveEventFile("Arm Closed");
@@ -210,7 +220,19 @@ public static class Program
             // Phase 3+: pass frameBytes or temp.jpg path to detection pipeline
             // Camera capture loop complete — per D-03 layer structure WebcamCapture is its own module
 
-            Thread.Sleep(1000);
+            // IMPR-04: Conditional loop delay — 5s cooldown after animal detection, 1s otherwise
+            int sleepMs;
+            if (!result.WasSkipped && result.Animals != null && result.Animals.Count > 0
+                && !result.Animals.Any(a => a == "none" && result.Animals.Count == 1))
+            {
+                sleepMs = 5000; // Animal detected — slow down loop to prevent rapid-fire detection
+            }
+            else
+            {
+                sleepMs = 1000; // No animal / skipped — keep current rate
+            }
+            Console.WriteLine($"[Loop] Delaying {sleepMs / 1000}s...");
+            Thread.Sleep(sleepMs);
         }
 
         // Final state save before exit (RUNT-02 graceful shutdown)
