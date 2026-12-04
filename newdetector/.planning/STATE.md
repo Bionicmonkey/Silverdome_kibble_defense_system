@@ -1,0 +1,135 @@
+---
+gsd_state_version: "1.0"
+status: active
+last_updated: "2026-12-04T00:00:00.000Z"
+state_head: HEAD
+progress:
+  total_phases: 6
+  completed_phases: 6
+  total_plans: 15
+  completed_plans: 15
+  percent: 100
+current_phase_name: All phases complete
+---
+
+# STATE: NewDetector (Composite Feeder Controller)
+
+**Created:** 2026-11-19
+**Last updated:** 2026-11-19 after Phase 3 execution
+
+## Current Phase
+
+`PHASE 01 COMPLETE ✓` → `PHASE 02 COMPLETE ✓` → `PHASE 03 COMPLETE ✓` → `PHASE 04 COMPLETE ✓` → `PHASE 05 COMPLETE ✓` → `PHASE 06 IN PROGRESS`
+
+## Project Reference
+
+See: .planning/PROJECT.md (updated 2026-11-19)
+
+**Core value:** Detect animals in a live camera feed and react appropriately — open or close the food dish, capture event images, and play alarms based on what species is detected.
+**Current focus:** Phase 5 — Integration & Behavioral Verification
+
+## Accumulated Context
+
+### Roadmap Evolution
+
+- Phase 6 added (2026-12-04): Quality Improvements and Build Flexibility — 5 improvements: consensus history images, motion threshold fix, arm wait time, detection delay, dual-target build
+
+- Consolidating 3 separate .NET 10 C# apps (webcamdemo, detector, movearm) into one inline process
+- Source code lives at C:\altcode\webcamdemo, C:\altcode\detector, C:\altcode\movearm\MoveArm\MoveArm
+- Working directory is C:\altcode\AnimalDetector with state files and events
+- Companion app MonitorAppweb (Python) — do NOT modify
+- Architecture decision: everything inline except ticcmd (must stay external subprocess)
+- Webcam in-process but self-contained per iteration for phase 1; handle-reuse deferred to future phase
+- Targeting .NET 10, win-x64 single-exe deployment
+- Animal lists configurable via JSON config file
+
+## State Files Shared with MonitorAppweb
+
+- `state.txt` — arm position (open/closed)
+- `last_no_animal.jpg` — baseline frame for diff comparison
+- `last_detection_state.txt` — last detection result (none/animal)
+- `last_ollama_call.txt` — UTC timestamp of last Ollama call
+
+## Pending Decisions
+
+None — all answered during questioning phase.
+
+## Phase 1 Execution Summary
+
+- **Waves:** 2 (Foundation + Core Infrastructure)
+- **Plans:** 5/5 complete
+- **Build:** `dotnet build` succeeds (0 errors)
+- **Delivered:** .NET 10 project scaffold, config loader, state manager, main loop skeleton
+
+## Phase 2 Execution Summary
+
+- **Waves:** 2 (Plan 02-01 + Plan 02-02)
+- **Plans:** 2/2 complete
+- **Build:** `dotnet build` succeeds (0 errors, 0 warnings)
+- **Tests:** 6 passed, 0 failed (contrast scoring, retry logic, dispose safety, live camera)
+- **Delivered:** WebcamCapture class (DShow capture, contrast scoring via MeanStdDev), Program.cs integration
+
+## Phase 3 Execution Summary
+
+- **Waves:** 4 (ImageDiff+ResponseParser → OllamaClient → DetectionEngine → Tests)
+- **Plans:** 1/1 complete (Phase 3 PLAN.md)
+- **Build:** `dotnet build` succeeds (0 errors, 0 warnings)
+- **Tests:** 8 + 23 = 31 passing total (DetectionEngineTests: 8, ResponseParserTests: 23)
+- **Delivered:** 
+  - `Modules/Detection/ImageDiff.cs` — Pixel-diff against baseline with configurable thresholds
+  - `Modules/Detection/OllamaClient.cs` — HTTP POST to Ollama with timeout handling
+  - `Modules/Detection/ResponseParser.cs` — Comma/space/newline split + species whitelist filter
+  - `Modules/Detection/DetectionEngine.cs` — Orchestrator: diff gate, time gate, opossum context, parsing
+  - `Modules/Detection/DetectResult.cs` — Record type for detection results
+  - `Program.cs` — Detection wired into main loop
+
+## Phase 4 Execution Summary
+
+- **Waves:** 2 (ArmController + AlarmPlayer/EventManager/response router)
+- **Plans:** 2/2 complete
+- **Build:** `dotnet build` succeeds (0 errors across all phases)
+- **Delivered:** 
+  - `Modules/Control/ArmController.cs` — Static class with OpenAsync/CloseAsync, ticcmd subprocess sequence (ARM-01 through ARM-05)
+  - `Modules/Control/AlarmPlayer.cs` — winmm.dll PlaySound P/Invoke for WAV playback (RESP-01 through RESP-02)
+  - `Modules/Control/EventManager.cs` — Event I/O: SaveEventJpg, SaveEventFile, state persistence, baseline update (EVT-01 through EVT-04)
+  - `Program.cs` — Full species-specific response router (cat/opossum/ferret/dog/none), graceful shutdown logging (RESP-01 through RESP-06, RUNT-02, RUNT-04)
+
+## Phase 5 Execution Summary
+
+- **Waves:** 2 (Bug fixes + Deploy + Verification)
+- **Plans:** 2/2 complete
+- **Build:** `dotnet build` succeeds (0 errors across all phases)
+- **Delivered:** 
+  - **Wave 1 — Bug fixes + deploy infrastructure**: Fixed SetArmState to write plain "open"/"closed" (MonitorAppweb compatible), updated GetArmState for dual-format parsing, fixed event naming for arm actions, created deploy.ps1
+  - **Wave 2 — Deploy + behavioral verification**: Deployed 50 files to C:\altcode\AnimalDetector\. Code-level behavioral equivalence verified for all 6 detection paths. One non-blocking gap identified (dog post-save capture).
+- **Artifacts:** `Modules/State/StateManager.cs` (modified), `Program.cs` (modified), `deploy.ps1` (new)
+
+## Quick Tasks Completed
+
+| Date | Slug | Description | Status |
+|------|------|-------------|--------|
+| 2026-11-20 | lifetime-webcam | Added Open() + CaptureLive() lifecycle methods to WebcamCapture — camera opens once at startup, stays open across loop iterations, closes on exit. Eliminates ~9 DShow device cycles per iteration. | Complete ✓ |
+| 2026-11-20 | fix-diff-gate-event-name | Fixed diff gate that required lastState=="none" (now always applies diff check first). Added animal names to unknown-species event filenames from Ollama result.animals array. | Complete ✓ |
+| 2026-11-20 | separate-perception-from-control | Moved close cooldown from DetectionEngine time gate to ArmController.CloseAsync(). Detection runs continuously; control rate-limited independently. Replaced 60s Thread.Sleep with 2s settle wait. | Complete ✓ |
+| 2026-11-21 | ollama-raw-log | Added OllamaLogger — logs raw HTTP responses (including reasoning tokens) to timestamped files in .logs/ollama/. One file per call: ollama-YYYYMMDD-HHmmss-fff.log. | Complete ✓ |
+| 2026-11-22 | consensus-averaging | Added rolling consensus cache (last 10 results, majority-rule over last 5) in DetectionEngine to prevent false-positive arm actions from single-frame mis-detections. | Complete ✓ |
+
+## Phase 6 Execution Summary
+
+- **Waves:** 3 (Bug fixes → Runtime improvements → Build infrastructure)
+- **Plans:** 1/1 complete
+- **Build:** `dotnet build` succeeds across all waves (0 errors, only pre-existing warning in OllamaLogger.cs)
+- **Delivered:**
+  - **Wave 1 — Critical Bug Fixes**: `DiffThresholdPercent` default 0.1→0.2; `WaitAfterMoveSeconds` config 15→8; `ArmController.DefaultWaitAfterMoveSeconds` constant 10.0→8.0. All DetectionConfig defaults verified correct (ScaleMaxWidth=800, ResizeCompareDims=[160,120], RgbDeltaThreshold=120, ForceFreshIntervalSeconds=60).
+  - **Wave 2 — Runtime Improvements**: Conditional loop delay (5s animal / 1s no-animal) in Program.cs. Rolling image buffer (`_imageBuffer<(DateTime, byte[])>`, capacity 2) + `DrainConsensusFrames()` in DetectionEngine; opossum detection flushes consensus frames to events folder.
+  - **Wave 3 — Build Infrastructure**: Multi-target `RuntimeIdentifiers` (win-x64;linux-arm64). Conditional OpenCvSharp4 runtime packages: `OpenCvSharp4.runtime.win` for Windows, `Citms.OpenCvSharp4.runtime.linux-ubuntu20.04-arm64` for Linux.
+- **Artifacts modified:** `Modules/Config/ConfigLoader.cs`, `Modules/Control/ArmController.cs`, `Modules/Detection/DetectionEngine.cs`, `Program.cs`, `newdetector.csproj`
+
+
+---
+
+## Session
+
+**Last session:** 2026-11-22T15:03:48.070Z
+**Stopped at:** context exhaustion at 100% (2026-11-22)
+**Resume file:** None
