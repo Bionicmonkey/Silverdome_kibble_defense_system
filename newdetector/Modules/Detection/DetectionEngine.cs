@@ -1,8 +1,6 @@
 using NewDetector.Config;
 using NewDetector.State;
 using OpenCvSharp;
-using System.Drawing;
-using System.Drawing.Imaging;
 using System.Diagnostics;
 using System.Collections.Concurrent;
 using System.Text;
@@ -135,10 +133,13 @@ public static class DetectionEngine
         // Step 1: Read last detection state
         var lastState = StateManager.GetDetectionState();
 
-        // Step 2: TIME GATE — force Ollama every 30s regardless of diff.
+        // Step 2: TIME GATE — force Ollama at the configured interval regardless of diff.
         var now = DateTime.UtcNow;
         var lastOllamaCall = StateManager.GetLastOllamaCallUtc();
-        if ((now - lastOllamaCall) >= TimeSpan.FromSeconds(30))
+        var forceFreshSeconds = detectionConfig.ForceFreshIntervalSeconds > 0
+            ? detectionConfig.ForceFreshIntervalSeconds
+            : 60;
+        if ((now - lastOllamaCall) >= TimeSpan.FromSeconds(forceFreshSeconds))
         {
             Console.WriteLine($"[Detection] Forced fresh check (last call {(int)(now - lastOllamaCall).TotalSeconds}s ago, >keepalive window)");
             // Skip diff gate — go straight to Ollama below.
@@ -147,7 +148,7 @@ public static class DetectionEngine
         {
             // Step 3: DIFF GATE — if no significant change, skip to avoid unnecessary Ollama calls.
             var fullPath = Path.GetFullPath("temp.jpg");
-            double diff = ComputeDifferencePercent(fullPath, StateManager.LastNoAnimalJpgPath);
+            double diff = ComputeDifferencePercent(fullPath, StateManager.LastNoAnimalJpgPath, detectionConfig);
 
             double threshold = detectionConfig.DiffThresholdPercent;
             if (diff < threshold)
@@ -177,7 +178,7 @@ public static class DetectionEngine
         Console.WriteLine("[Detection] Sending frame to Ollama...");
 
         // Step 6: Call Ollama
-        string? resultText = OllamaClient.PromptAndSend(ollamaConfig, frameBytes, systemPrompt);
+        string? resultText = OllamaClient.PromptAndSend(ollamaConfig, frameBytes, systemPrompt, detectionConfig);
 
         // Step 7: On null, return "none" with warning
         if (resultText == null)
@@ -224,73 +225,44 @@ public static class DetectionEngine
         return new DetectResult(new List<string> { consensus });
     }
 
-    static Bitmap ResizeBitmap(Bitmap source, int targetWidth, int targetHeight)
+    private static double ComputeDifferencePercent(string previousImagePath, string currentImagePath, DetectionConfig detectionConfig)
     {
-        var resized = new Bitmap(targetWidth, targetHeight, PixelFormat.Format24bppRgb);
-        using (var g = Graphics.FromImage(resized))
-        {
-            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
-            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
-            g.DrawImage(source, 0, 0, targetWidth, targetHeight);
-        }
+        int width = detectionConfig.ResizeCompareDims is { Length: >= 2 } ? detectionConfig.ResizeCompareDims[0] : 160;
+        int height = detectionConfig.ResizeCompareDims is { Length: >= 2 } ? detectionConfig.ResizeCompareDims[1] : 120;
+        int rgbThreshold = detectionConfig.RgbDeltaThreshold > 0 ? detectionConfig.RgbDeltaThreshold : 120;
 
-        return resized;
-    }
-    static double ComputeDifferencePercent(string previousImagePath, string currentImagePath)
-    {
         try
         {
-            using var previousBitmap = new Bitmap(previousImagePath);
-            using var currentBitmap = new Bitmap(currentImagePath);
+            using var previous = Cv2.ImRead(previousImagePath, ImreadModes.Color);
+            using var current = Cv2.ImRead(currentImagePath, ImreadModes.Color);
 
-            int width = Math.Min(previousBitmap.Width, currentBitmap.Width);
-            int height = Math.Min(previousBitmap.Height, currentBitmap.Height);
-
-            if (width <= 0 || height <= 0)
-            {
+            if (previous.Empty() || current.Empty())
                 return 100.0;
-            }
 
-            // Resize to a common, low-cost working size to avoid expensive per-pixel comparisons.
-            // This is intentionally approximate; you can tune the target size.
-            int targetWidth = 160;
-            int targetHeight = 120;
+            using var previousScaled = new Mat();
+            using var currentScaled = new Mat();
+            var dimensions = new OpenCvSharp.Size(width, height);
+            Cv2.Resize(previous, previousScaled, dimensions);
+            Cv2.Resize(current, currentScaled, dimensions);
 
-            using var prevScaled = ResizeBitmap(previousBitmap, targetWidth, targetHeight);
-            using var currScaled = ResizeBitmap(currentBitmap, targetWidth, targetHeight);
+            using var previousGray = new Mat();
+            using var currentGray = new Mat();
+            Cv2.CvtColor(previousScaled, previousGray, ColorConversionCodes.BGR2GRAY);
+            Cv2.CvtColor(currentScaled, currentGray, ColorConversionCodes.BGR2GRAY);
 
-            long differentPixels = 0;
-            long totalPixels = targetWidth * targetHeight;
+            using var difference = new Mat();
+            Cv2.Absdiff(previousGray, currentGray, difference);
 
-            for (int y = 0; y < targetHeight; y++)
-            {
-                for (int x = 0; x < targetWidth; x++)
-                {
-                    Color a = prevScaled.GetPixel(x, y);
-                    Color b = currScaled.GetPixel(x, y);
+            using var mask = new Mat();
+            Cv2.Threshold(difference, mask, rgbThreshold, 255, ThresholdTypes.Binary);
 
-                    int deltaR = Math.Abs(a.R - b.R);
-                    int deltaG = Math.Abs(a.G - b.G);
-                    int deltaB = Math.Abs(a.B - b.B);
-
-                    // threshold: only count as different if the color change is large enough
-                    // to matter for a scene being "essentially the same"
-                    int totalDelta = deltaR + deltaG + deltaB;
-
-                    if (totalDelta > 120)
-                    {
-                        differentPixels++;
-                    }
-                }
-            }
-
-            return (differentPixels / (double)totalPixels) * 100.0;
+            double differentPixels = Cv2.CountNonZero(mask);
+            return (differentPixels / (double)(width * height)) * 100.0;
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Image comparison failed: {ex.Message}");
-            return 100.0; // safest default: do not skip Ollama
+            return 100.0;
         }
     }
 

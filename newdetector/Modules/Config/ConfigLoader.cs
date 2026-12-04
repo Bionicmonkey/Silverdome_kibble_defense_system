@@ -1,20 +1,14 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace NewDetector.Config;
 
 /// <summary>
 /// Loads and validates configuration from animals.json and system.json files.
 /// Returns safe defaults when config files are missing or malformed.
-/// All paths resolve to AppContext.BaseDirectory (the application exe's output folder).
 /// </summary>
 public static class ConfigLoader
 {
-    /// <summary>
-    /// Loads animals configuration with safe defaults when the file is missing or invalid.
-    /// All config paths resolve to AppContext.BaseDirectory (the application exe's output folder),
-    /// not the process CWD — this ensures reliable loading regardless of how/where the app is launched.
-    /// Expands {time_context} in the raw template with a formatted DateTime string before returning.
-    /// </summary>
     public static AnimalsConfig LoadAnimals(string? path = null)
     {
         var resolvedPath = path ?? Path.Combine(AppContext.BaseDirectory, "animals.json");
@@ -30,8 +24,7 @@ public static class ConfigLoader
             var json = File.ReadAllText(resolvedPath);
             var options = new JsonSerializerOptions
             {
-                PropertyNameCaseInsensitive = true,
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+                PropertyNameCaseInsensitive = true
             };
             var config = JsonSerializer.Deserialize<AnimalsConfig>(json, options);
 
@@ -41,27 +34,18 @@ public static class ConfigLoader
                 return new AnimalsConfig();
             }
 
-            // Validate species_whitelist — never allow null/empty (defense-in-depth for T-01-02)
             if (config.SpeciesWhitelist is null || config.SpeciesWhitelist.Length == 0)
             {
                 Console.WriteLine("animals.json has empty or missing species_whitelist; using safe defaults.");
                 return new AnimalsConfig();
             }
 
-            // Expand {time_context} placeholder in the raw template with a formatted DateTime string.
-            // This ensures the LLM receives actual time context rather than a literal "{time_context}" token.
-            var rawTemplate = string.IsNullOrEmpty(config.PromptTemplate)
-                ? ""
-                : config.PromptTemplate;
-            var expandedTemplate = rawTemplate; // .Replace("{time_context}", $"current time is {DateTime.Now:h:mm tt}");
+            var rawTemplate = string.IsNullOrEmpty(config.PromptTemplate) ? "" : config.PromptTemplate;
 
-            // Merge with defaults for any missing optional fields
             return config with
             {
-                PromptTemplate = expandedTemplate,
-                SpeciesWhitelist = config.SpeciesWhitelist.Length > 0
-                    ? config.SpeciesWhitelist.Distinct().ToArray()
-                    : new AnimalsConfig().SpeciesWhitelist
+                PromptTemplate = rawTemplate,
+                SpeciesWhitelist = config.SpeciesWhitelist.Distinct().ToArray()
             };
         }
         catch (JsonException ex)
@@ -76,11 +60,6 @@ public static class ConfigLoader
         }
     }
 
-    /// <summary>
-    /// Loads system configuration with safe defaults when the file is missing or invalid.
-    /// Resolves paths to AppContext.BaseDirectory (the application exe's output folder),
-    /// not the process CWD — this ensures reliable loading regardless of launch context.
-    /// </summary>
     public static SystemConfig LoadSystem(string? path = null)
     {
         var resolvedPath = path ?? Path.Combine(AppContext.BaseDirectory, "system.json");
@@ -96,8 +75,7 @@ public static class ConfigLoader
             var json = File.ReadAllText(resolvedPath);
             var options = new JsonSerializerOptions
             {
-                PropertyNameCaseInsensitive = true,
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+                PropertyNameCaseInsensitive = true
             };
             var config = JsonSerializer.Deserialize<SystemConfig>(json, options);
 
@@ -107,7 +85,6 @@ public static class ConfigLoader
                 return new SystemConfig();
             }
 
-            // Merge with defaults for any null nested configs (partial load support)
             var defaults = new SystemConfig();
             return config with
             {
@@ -131,24 +108,36 @@ public static class ConfigLoader
     }
 }
 
-// --- AnimalsConfig records ---
-
 public record AnimalsConfig
 {
+    [JsonPropertyName("good")]
     public string[] Good { get; init; } = ["cat", "dog"];
+
+    [JsonPropertyName("bad")]
     public string[] Bad { get; init; } = ["opossum", "ferret"];
+
+    [JsonPropertyName("prompttemplate")]
     public string PromptTemplate { get; init; } = "";
+
+    [JsonPropertyName("specieswhitelist")]
     public string[] SpeciesWhitelist { get; init; } = ["cat", "dog", "opossum", "ferret"];
 }
 
-// --- SystemConfig records ---
-
 public record SystemConfig
 {
+    [JsonPropertyName("webcam")]
     public WebcamConfig? Webcam { get; init; }
+
+    [JsonPropertyName("detection")]
     public DetectionConfig? Detection { get; init; }
+
+    [JsonPropertyName("ollama")]
     public OllamaConfig? Ollama { get; init; }
+
+    [JsonPropertyName("arm")]
     public ArmConfig? Arm { get; init; }
+
+    [JsonPropertyName("alarm")]
     public AlarmConfig? Alarm { get; init; }
 
     public SystemConfig()
@@ -163,37 +152,69 @@ public record SystemConfig
 
 public record WebcamConfig
 {
+    [JsonPropertyName("defaultindex")]
     public int DefaultIndex { get; init; } = 0;
+
+    [JsonPropertyName("retryattempts")]
     public int RetryAttempts { get; init; } = 3;
+
+    [JsonPropertyName("retrybackoffseconds")]
     public double RetryBackoffSeconds { get; init; } = 1;
 }
 
 public record DetectionConfig
 {
+    [JsonPropertyName("diff_threshold_percent")]
     public double DiffThresholdPercent { get; init; } = 0.1;
+
+    [JsonPropertyName("scale_max_width")]
     public int ScaleMaxWidth { get; init; } = 800;
+
+    [JsonPropertyName("resize_compare_dims")]
     public int[] ResizeCompareDims { get; init; } = [160, 120];
+
+    [JsonPropertyName("rgb_delta_threshold")]
     public int RgbDeltaThreshold { get; init; } = 120;
+
+    [JsonPropertyName("force_fresh_interval_seconds")]
+    public int ForceFreshIntervalSeconds { get; init; } = 60;
 }
 
 public record OllamaConfig
 {
+    [JsonPropertyName("endpoint")]
     public string Endpoint { get; init; } = "http://127.0.0.1:11434";
+
+    [JsonPropertyName("api_path")]
     public string ApiPath { get; init; } = "/api/chat";
+
+    [JsonPropertyName("model")]
     public string Model { get; init; } = "qwen3.5:4b";
+
+    [JsonPropertyName("timeout_seconds")]
     public int TimeoutSeconds { get; init; } = 60;
 }
 
 public record ArmConfig
 {
+    [JsonPropertyName("open_position")]
     public int OpenPosition { get; init; } = 1500;
+
+    [JsonPropertyName("closed_position")]
     public int ClosedPosition { get; init; } = 0;
+
+    [JsonPropertyName("wait_after_move_seconds")]
     public double WaitAfterMoveSeconds { get; init; } = 15;
 }
 
 public record AlarmConfig
 {
+    [JsonPropertyName("cat_alarm_file")]
     public string CatAlarmFile { get; init; } = "Cat Alarm.wav";
+
+    [JsonPropertyName("possum_alarm_file")]
     public string PossumAlarmFile { get; init; } = "Possum Alarm.wav";
+
+    [JsonPropertyName("raccoon_alarm_file")]
     public string RaccoonAlarmFile { get; init; } = "Raccoon Alarm.wav";
 }

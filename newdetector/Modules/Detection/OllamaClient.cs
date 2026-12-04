@@ -24,12 +24,16 @@ public static class OllamaClient
     public static string? PromptAndSend(
         OllamaConfig config,
         byte[] frameBytes,
-        string promptTemplate)
+        string promptTemplate,
+        DetectionConfig? detectionConfig = null)
     {
         try
         {
             // Scale image for transport (Ollama does not need full-res).
-            var scaled = ScaleImage(frameBytes, maxPx: 800);
+            var maxWidth = detectionConfig?.ScaleMaxWidth > 0
+                ? detectionConfig.ScaleMaxWidth
+                : 800;
+            var scaled = ScaleImage(frameBytes, maxPx: maxWidth);
 
             // Build the request payload — match the working detector.exe format exactly.
             var imageBase64 = Convert.ToBase64String(scaled);

@@ -36,8 +36,24 @@ public sealed class WebcamCapture : IDisposable
         {
             try
             {
-                // Open via DShow backend — mirrors canonical webcamdemo pattern.
-                _capture = new VideoCapture(_cameraIndex, VideoCaptureAPIs.DSHOW);
+                VideoCaptureAPIs backend;
+
+                if (OperatingSystem.IsWindows())
+                {
+                    backend = VideoCaptureAPIs.DSHOW;
+                }
+                else if (OperatingSystem.IsLinux())
+                {
+                    backend = VideoCaptureAPIs.V4L2;
+                }
+                else
+                {
+                    backend = VideoCaptureAPIs.ANY;
+                }
+
+                _capture = new VideoCapture(_cameraIndex, backend);
+
+              
 
                 if (_capture.IsOpened())
                 {
@@ -90,8 +106,24 @@ public sealed class WebcamCapture : IDisposable
         {
             try
             {
-                // Open via DShow backend — mirrors canonical webcamdemo pattern.
-                _capture = new VideoCapture(_cameraIndex, VideoCaptureAPIs.DSHOW);
+                VideoCaptureAPIs backend;
+
+                if (OperatingSystem.IsWindows())
+                {
+                    backend = VideoCaptureAPIs.DSHOW;
+                }
+                else if (OperatingSystem.IsLinux())
+                {
+                    backend = VideoCaptureAPIs.V4L2;
+                }
+                else
+                {
+                    backend = VideoCaptureAPIs.ANY;
+                }
+
+                _capture = new VideoCapture(_cameraIndex, backend);
+
+               
 
                 if (_capture.IsOpened())
                 {

@@ -15,9 +15,6 @@ namespace NewDetector;
 public static class Program
 {
 
-    [System.Runtime.InteropServices.DllImport("winmm.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)]
-    private static extern bool PlaySound(string pszSound, IntPtr hmod, uint fdwSound);
-
 
     private static volatile bool s_shutdownRequested;
 
@@ -29,21 +26,28 @@ public static class Program
     {
         Console.WriteLine("NewDetector starting...");
 
-        // Register Ctrl+C / SIGTERM graceful shutdown handler
+        // Register Ctrl+C and Linux SIGTERM graceful shutdown handlers.
         Console.CancelKeyPress += (sender, e) =>
         {
             s_shutdownRequested = true;
-            Console.WriteLine("Shutting down...");
-            // Save current arm state before exit (RUNT-02 graceful shutdown)
-            var currentState = StateManager.GetArmState();
-            Console.WriteLine($"[Shutdown] Arm state: {currentState}");
-            e.Cancel = true; // Allow cleanup before exit
+            Console.WriteLine("Shutting down after Ctrl+C...");
+            Console.WriteLine($"[Shutdown] Arm state: {StateManager.GetArmState()}");
+            e.Cancel = true;
         };
 
-#if WIN32
-        // Register Win32 console control event for Windows-specific termination
-        NativeMethods.SetConsoleCtrlHandler(null, 0);
-#endif
+        PosixSignalRegistration? sigtermRegistration = null;
+        if (OperatingSystem.IsLinux())
+        {
+            sigtermRegistration = PosixSignalRegistration.Create(
+                PosixSignal.SIGTERM,
+                context =>
+                {
+                    context.Cancel = true;
+                    s_shutdownRequested = true;
+                    Console.WriteLine("Shutting down after SIGTERM...");
+                    Console.WriteLine($"[Shutdown] Arm state: {StateManager.GetArmState()}");
+                });
+        }
 
         // Load configuration with safe defaults (handles missing/invalid config per CONFIG-03)
         var animalsConfig = ConfigLoader.LoadAnimals()!;
@@ -51,7 +55,7 @@ public static class Program
 
         Console.WriteLine($"Loaded {animalsConfig.Good.Length} good animal(s): {string.Join(", ", animalsConfig.Good)}");
         Console.WriteLine($"Loaded {animalsConfig.Bad.Length} bad animal(s): {string.Join(", ", animalsConfig.Bad)}");
-        Console.WriteLine($"Webcam index: {systemConfig.Webcam.DefaultIndex}, retry attempts: {systemConfig.Webcam.RetryAttempts}");
+        Console.WriteLine($"Webcam index: {systemConfig.Webcam?.DefaultIndex ?? 0}, retry attempts: {systemConfig.Webcam?.RetryAttempts ?? 3}");
 
         // Instantiate webcam capture module (Phase 2)
         var webcam = new WebcamCapture(systemConfig.Webcam!);
@@ -83,6 +87,7 @@ public static class Program
             // Phase 3: Detection pipeline — analyze frame through Ollama vision model
             var detection = systemConfig.Detection ?? new();
             var ollama = systemConfig.Ollama ?? new();
+            var alarm = systemConfig.Alarm ?? new();
             var animalsCfg = animalsConfig;
 
             var result = DetectionEngine.Analyze(              //----------------------------------- DETECT ANIMALS
@@ -131,6 +136,7 @@ public static class Program
                 {
                     // GOOD animal present: open arm, save event photo for each detected animal
                     Console.WriteLine($"[Response] Good animal(s) detected ({string.Join(", ", goodMatches)}) — opening arm, saving event photos...");
+                    AlarmPlayer.Play(alarm.CatAlarmFile);
                     if (StateManager.GetArmState() != "open") ArmController.OpenAsync();
                     foreach (var animal in detectedAnimals)
                     {
@@ -155,6 +161,10 @@ public static class Program
                     // Only BAD animals present: close arm, save event photos + second photo set after settle.
                     // Detection loop is not frozen — the 60s cooldown lives in ArmController, not here.
                     Console.WriteLine($"[Response] Bad animal(s) detected ({string.Join(", ", badMatches)}) — closing arm, saving event photos...");
+                    if (badMatches.Any(animal => animal.Contains("opossum", StringComparison.OrdinalIgnoreCase)))
+                        AlarmPlayer.Play(alarm.PossumAlarmFile);
+                    if (badMatches.Any(animal => animal.Contains("raccoon", StringComparison.OrdinalIgnoreCase)))
+                        AlarmPlayer.Play(alarm.RaccoonAlarmFile);
                     var wasAlreadyClosed = StateManager.GetArmState() == "closed";
                     if (!wasAlreadyClosed)
                     {
@@ -164,9 +174,6 @@ public static class Program
                   //      if (freshFrame != null) frameBytes = freshFrame;
 
                     }
-
-                    // temporary hack
-                    PlaySound(Path.GetFullPath("C:\\altcode\\AnimalDetector\\Possum Alarm.wav"), IntPtr.Zero, 0x20000 | 0x0);
 
                     // Only save photos if arm actually moved this cycle — avoids redundant saves when
                     // the same animal is re-detected while the arm is already in its target state.
@@ -189,6 +196,8 @@ public static class Program
                 {
                     // Unknown species detected: at least one animal found but none matched config lists.
                     Console.WriteLine($"[Response] Unknown species detected ({string.Join(", ", detectedAnimals)}) — ignoring");
+                    if (detectedAnimals.Any(animal => animal.Contains("raccoon", StringComparison.OrdinalIgnoreCase)))
+                        AlarmPlayer.Play(alarm.RaccoonAlarmFile);
                     // Save event file with actual animal names from Ollama detection
                     var animalTags = string.Join("_", detectedAnimals);
                     EventManager.SaveEventFile($"{animalTags}_{DateTime.Now:yyyyMMdd_HH_mm_ss}");
@@ -208,19 +217,8 @@ public static class Program
         Console.WriteLine($"[Shutdown] Final arm state: {StateManager.GetArmState()}");
 
         webcam.Dispose();
+        sigtermRegistration?.Dispose();
         Console.WriteLine("Shutting down gracefully...");
     }
 }
 
-#if WIN32
-internal static class NativeMethods
-{
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool SetConsoleCtrlHandler(
-        HandlerRoutine? handler,
-        bool add);
-
-    private delegate bool HandlerRoutine(uint dwCtrlType);
-}
-#endif
