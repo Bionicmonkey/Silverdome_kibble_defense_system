@@ -18,9 +18,8 @@ set "TARGET_DIR=E:\AnimalDetector\"
 :: Override if a custom path was provided
 if not "%~1"=="" set "TARGET_DIR=%~1"
 
-:: Verify .NET SDK is available
-where dotnet >nul 2>&1
-if %ERRORLEVEL% neq 0 (
+:: Verify .NET SDK is available (try both where and direct path for cross-shell compatibility)
+where dotnet >nul 2>&1 || if not exist "C:\Program Files\dotnet\dotnet.exe" (
     echo [ERROR] dotnet CLI not found in PATH. Install .NET 10 SDK first.
     echo.
     echo Download from: https://dotnet.microsoft.com/download/dotnet/10.0
@@ -37,14 +36,19 @@ echo ==========================================================
 echo.
 echo   Target RID:        linux-arm64
 echo   Configuration:     Release (optimized)
-echo   Self-contained:    Yes (no .NET runtime needed on Pi)
+echo   Deployment type:   Full (all native .so files included)
 echo   Target directory:  !TARGET_DIR!
 echo.
 
-:: Step 1: Publish for linux-arm64
-echo [1/3] Building linux-arm64 release...
+:: Step 1: Publish for linux-arm64 with all native .so libraries (non-SFI).
+:: SelfContained=true includes the full .NET runtime, PublishSingleFile=false
+:: outputs individual .so files instead of bundling into one binary.
+echo [1/3] Publishing linux-arm64 release...
 pushd "%PROJECT_DIR%"
-dotnet publish newdetector.csproj -c Release -r linux-arm64 --self-contained true -o bin/Publish/linux-arm64 2>&1 | findstr /v "^$"
+dotnet publish newdetector.csproj -c Release -r linux-arm64 ^
+    --property:SelfContained=true ^
+    --property:PublishSingleFile=false ^
+    -o bin/PublishArmFull 2>&1 | findstr /v "^$"
 if %ERRORLEVEL% neq 0 (
     echo.
     echo [ERROR] dotnet publish failed. Check errors above.
@@ -55,7 +59,7 @@ if %ERRORLEVEL% neq 0 (
 popd
 
 :: Step 2: Verify publish output exists
-set "PUBLISH_DIR=%PROJECT_DIR%\bin\Publish\linux-arm64"
+set "PUBLISH_DIR=%PROJECT_DIR%\bin\PublishArmFull"
 if not exist "!PUBLISH_DIR!\newdetector" (
     echo.
     echo [ERROR] Publish output not found at !PUBLISH_DIR!
@@ -84,22 +88,16 @@ if %ERRORLEVEL% neq 0 (
     exit /b 1
 )
 
-:: Single-file self-contained publish does NOT include config files.
-:: Copy animals.json and system.json from project root next to the binary.
-copy /Y "%PROJECT_DIR%\animals.json" "!TARGET_DIR!animals.json" >nul 2>&1
-if %ERRORLEVEL% neq 0 (
-    echo [WARNING] Failed to copy animals.json — will be missing on Pi
-)
-copy /Y "%PROJECT_DIR%\system.json" "!TARGET_DIR!system.json" >nul 2>&1
-if %ERRORLEVEL% neq 0 (
-    echo [WARNING] Failed to copy system.json — will be missing on Pi
-)
+:: Config files (animals.json, system.json) are copied by the build automatically
+:: via CopyToOutputDirectory=PreserveNewest. Just verify they exist in publish output.
 
 :: Step 4: Verify deployed files
 echo.
-echo [3/3] Verifying deployment...
+echo [3/4] Verifying publish output...
+set "SO_COUNT=0"
+for /f %%C in ('dir "!PUBLISH_DIR!\*.so*" /s /b 2^>nul ^| find /c /v ""') do set "SO_COUNT=%%C"
 set "OK=0"
-for %%F in (newdetector animals.json system.json newdetector.pdb) do (
+for %%F in (newdetector newdetector.dll animals.json system.json) do (
     if exist "!TARGET_DIR!\%%F" (
         echo   [+] %%F
         set /a "OK+=1"
@@ -109,16 +107,18 @@ for %%F in (newdetector animals.json system.json newdetector.pdb) do (
 )
 
 echo.
+echo   Native libraries: !SO_COUNT! .so/.so.version files copied to !TARGET_DIR!
+
 if !OK! geq 4 (
     echo ==========================================================
-    echo   Deploy complete! !OK!/4 files copied to !TARGET_DIR!
+    echo   Deploy complete! !OK!/4 core files + !SO_COUNT! native libs -> !TARGET_DIR!
     echo.
     echo   On the Raspberry Pi, run:
     echo     chmod +x newdetector
     echo     ./newdetector
     echo.
 ) else (
-    echo [WARNING] Only !OK!/4 files deployed. Check copy above.
+    echo [WARNING] Only !OK!/4 core files deployed. Check copy above.
 )
 
 echo ==========================================================
