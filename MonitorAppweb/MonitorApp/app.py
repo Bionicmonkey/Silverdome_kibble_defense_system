@@ -104,6 +104,41 @@ def _read_state_with_retry(path):
 EVENT_FILENAME_RE = re.compile(r"^(\d{8})_(\d{2})_(\d{2})_(\d{2})\s(.+?)\.jpg$")
 ARM_LOG_RE = re.compile(r"^(\d{8})_(\d{2})_(\d{2})_(\d{2})\sArm\s(Closed|Opened)\.txt$")
 
+# Known duplicate-capture label variants written by some detector deployments
+# (e.g. a machine that records both "opossum" and "opossum_consensus" at the
+# same timestamps). Interleaved variant labels break group_events' strict
+# label-equality chaining, splitting one visit into many clusters.
+#
+# Design note: a known-suffix list is deliberately chosen over stripping ANY
+# trailing suffix, because arbitrary suffix stripping could merge distinct
+# animal families the detector may introduce later. Adding a future variant
+# is one tuple append here.
+ANIMAL_LABEL_VARIANT_SUFFIXES = ("_consensus",)
+
+
+def normalize_animal_label(label):
+    """Collapse known detector label variants to their base label.
+
+    WHY: the detector deployment on some machines writes duplicate captures
+    with a variant suffix (e.g. "opossum_consensus" alongside "opossum" at
+    the same timestamps). group_events chains clusters only on strict label
+    equality, so interleaved variant labels break every chain and one visit
+    appears as many event_count=1 clusters. Normalizing at the single
+    enumeration choke point makes grouping comparison, cluster display,
+    /api/events JSON, and timeline filtering all see one consistent animal
+    label, while genuinely different animals stay strictly separate.
+
+    Only a KNOWN variant suffix (ANIMAL_LABEL_VARIANT_SUFFIXES) is stripped;
+    any other label is returned unchanged. A label that IS exactly a suffix
+    (e.g. "_consensus") is also returned unchanged — never stripped to empty.
+    """
+    lowered = label.lower()
+    for suffix in ANIMAL_LABEL_VARIANT_SUFFIXES:
+        if lowered.endswith(suffix) and len(label) > len(suffix):
+            # Preserve the original case of the base label.
+            return label[: -len(suffix)]
+    return label
+
 
 def enumerate_events():
     """Return list of event entries sorted newest-first.
@@ -127,7 +162,11 @@ def enumerate_events():
             "date_str": date_str,
             "timestamp": ts,
             "datetime": dt,
-            "animal": animal,
+            # Single normalization choke point: grouping comparison, cluster
+            # display animal (_make_cluster), /api/events JSON, and timeline
+            # filtering all see the base label. The raw filename remains
+            # intact in entry["name"], so no information is lost.
+            "animal": normalize_animal_label(animal),
         })
     entries.sort(key=lambda e: e["datetime"], reverse=True)
     return entries
@@ -161,7 +200,11 @@ def parse_arm_logs():
 
 
 def group_events(entries):
-    """Group sorted event entries into contiguous time clusters.
+    """Group event entries into contiguous time clusters (order-agnostic).
+
+    Entries may arrive in ANY order (enumerate_events returns newest-first;
+    unit tests pass chronological), so this function sorts by datetime itself
+    to guarantee non-negative forward gaps before clustering.
 
     Only consecutive events (in chronological order) that share the same
     date and animal type, and are within EVENT_GAP_SECONDS of each other,
@@ -174,10 +217,15 @@ def group_events(entries):
     if not entries:
         return []
 
-    clusters = []
-    current_cluster = [entries[0]]
+    # Order-agnostic: entries may arrive newest-first (enumerate_events) or
+    # chronological (unit tests). Sorting here guarantees forward gaps are
+    # non-negative regardless of input order.
+    sorted_entries = sorted(entries, key=lambda e: e["datetime"])
 
-    for entry in entries[1:]:
+    clusters = []
+    current_cluster = [sorted_entries[0]]
+
+    for entry in sorted_entries[1:]:
         prev = current_cluster[-1]
         gap = (entry["datetime"] - prev["datetime"]).total_seconds()
 

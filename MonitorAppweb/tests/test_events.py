@@ -396,3 +396,97 @@ class TestGroupEvents:
         ]
         clusters = group_events(entries)
         assert len(clusters) == 2
+
+
+# ========== Consensus label variant grouping (quick task 261210-ihc) ==========
+
+@pytest.fixture()
+def tmp_mixed_label_events_dir(monkeypatch):
+    """Temp events dir with INTERLEAVED opossum / opossum_consensus labels.
+
+    Mirrors the live-site observation: the detector deployment writes both
+    label strings at the same timestamps (~6s cadence), plus a small cat
+    burst seconds away from the opossum burst. Monkeypatches config.EVENTS_DIR
+    at setup; cleans up on teardown (same pattern as tmp_events_dir).
+    """
+    td = tempfile.mkdtemp(prefix="monitorapp_mixed_labels_")
+    jpeg_data = b"\xff\xd8\xff\xe0" + b"\x00" * 100  # valid JPEG SOI + padding
+
+    # 8 opossum-family files alternating between the two label variants at
+    # ~6s cadence (20261210, 04:00:00 - 04:00:42), then 2 cat files starting
+    # 18s after the last opossum file — well within EVENT_GAP_SECONDS, so the
+    # only thing keeping them separate is the animal mismatch.
+    event_names = [
+        "20261210_04_00_00 opossum.jpg",
+        "20261210_04_00_06 opossum_consensus.jpg",
+        "20261210_04_00_12 opossum.jpg",
+        "20261210_04_00_18 opossum_consensus.jpg",
+        "20261210_04_00_24 opossum.jpg",
+        "20261210_04_00_30 opossum_consensus.jpg",
+        "20261210_04_00_36 opossum.jpg",
+        "20261210_04_00_42 opossum_consensus.jpg",
+        "20261210_04_01_00 cat.jpg",
+        "20261210_04_01_06 cat.jpg",
+    ]
+    for n in event_names:
+        (Path(td) / n).write_bytes(jpeg_data)
+
+    from MonitorApp import config as cfg
+    monkeypatch.setattr(cfg, "EVENTS_DIR", td)
+
+    yield td
+
+    # teardown -- best-effort cleanup on Windows
+    try:
+        import shutil
+        shutil.rmtree(td, ignore_errors=True)
+    except Exception:
+        pass
+
+
+class TestConsensusLabelGrouping:
+    """Interleaved opossum / opossum_consensus variants group into one cluster.
+
+    Regression tests for quick task 261210-ihc: the detector deployment on
+    some machines writes TWO interleaved label strings at the same timestamps.
+    Before label normalization, group_events' strict label equality broke the
+    chain at every variant transition, showing one visit as many
+    event_count=1/2 clusters on /events.
+    """
+
+    def test_normalize_animal_label_strips_known_suffix(self):
+        """normalize_animal_label collapses known variants, guards empty result."""
+        from MonitorApp.app import normalize_animal_label
+        assert normalize_animal_label("opossum_consensus") == "opossum"
+        assert normalize_animal_label("cat_consensus") == "cat"
+        # Identity: base labels and labels with no variant suffix unchanged
+        assert normalize_animal_label("opossum") == "opossum"
+        assert normalize_animal_label("cat") == "cat"
+        assert normalize_animal_label("dog") == "dog"
+        # Guard: a label that IS the suffix is never stripped to empty
+        assert normalize_animal_label("_consensus") == "_consensus"
+
+    def test_interleaved_variant_labels_group_into_one_cluster(self, client, tmp_mixed_label_events_dir):
+        """Core regression: interleaved opossum/opossum_consensus -> ONE cluster."""
+        resp = client.get("/api/events")
+        assert resp.status_code == 200
+        data = resp.get_json()
+        clusters = [e for e in data if "event_count" in e]
+        opossum_clusters = [c for c in clusters if c["animal"] == "opossum"]
+        assert len(opossum_clusters) == 1
+        expected_count = sum(
+            1 for n in os.listdir(tmp_mixed_label_events_dir) if "opossum" in n
+        )
+        assert opossum_clusters[0]["event_count"] == expected_count
+        # Base label displayed, not the variant
+        assert opossum_clusters[0]["animal"] == "opossum"
+
+    def test_variant_labels_do_not_merge_different_animals(self, client, tmp_mixed_label_events_dir):
+        """Normalization collapses variants of the SAME animal only, never across animals."""
+        resp = client.get("/api/events")
+        data = resp.get_json()
+        clusters = [e for e in data if "event_count" in e]
+        animals = sorted(c["animal"] for c in clusters)
+        assert animals == ["cat", "opossum"]
+        cat_cluster = next(c for c in clusters if c["animal"] == "cat")
+        assert cat_cluster["event_count"] == 2
