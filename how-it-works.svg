@@ -332,7 +332,7 @@
   <!-- Stage 1: Initial (current default) -->
   <rect width="145" height="75" rx="10" fill="#6ee7b70d" stroke="#6ee7b730" stroke-width="1.5"/>
   <text x="72" y="22" text-anchor="middle" font-size="9" font-weight="700" fill="#6ee7b7">STAGE 1 — INITIAL</text>
-  <text x="72" y="42" text-anchor="middle" font-size="18" font-weight="700" fill="#d8dae0">qwen3.5:4b</text>
+  <text x="72" y="42" text-anchor="middle" font-size="18" font-weight="700" fill="#d8dae0">qwencritter25</text>
   <text x="72" y="60" text-anchor="middle" class="small-label" fill="#8b90a0">(current default)</text>
 
   <!-- Arrow -->

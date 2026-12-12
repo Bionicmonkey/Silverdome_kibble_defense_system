@@ -65,7 +65,7 @@ Webcam (DShow) ──→ newdetector (capture → diff-gate → Ollama CLI) ─�
 
 1. **Image-diff gate** (`System.Drawing` + OpenCvSharp fallback): if scene hasn't changed beyond a threshold (~10%), skip Ollama to save inference time.
 2. **Time gate**: force a fresh Ollama call every 30 seconds regardless of diff score, preventing stale state on long static periods.
-3. **Ollama `qwen3.5:4b`** (local): vision model receives JPEG → text prompt asking it to classify animals on the porch.
+3. **Ollama `qwencritter25`** (local): vision model receives JPEG → text prompt asking it to classify animals on the porch. (API name `qwencritter25`; the underlying GGUF model file is `qwen25vl_critter`, a.k.a. Qwen25Vl_Critter.)
 4. **Response parser**: normalizes Ollama output against a species whitelist (`cat`, `dog`, `opossum`, `ferret`).
 5. **Rolling consensus**: last 5 raw labels, majority rule (≥3 of 5) to prevent flickering on ambiguous frames.
 6. **Daytime heuristic**: opossum detections between 7 am–5 pm are downgraded to "cat" to reduce false-positive arm closures (opossums are nocturnal; daytime misidentifications are common).

@@ -80,15 +80,18 @@ These are external binaries expected to be on the system PATH at runtime:
 
 | Model | Size | Type | Purpose | Used By |
 |-------|------|------|---------|---------|
-| **qwen3.5:4b** | ~4B params | Vision (Qwen series) | Default model for both `newdetector` and `ollama-batcher` (per `system.json` default + batch help text) | All detection |
-| **qwen2.5vl** | ~7B params | Vision (Qwen series) | Interim upgrade from qwen3.5:4b — better image understanding; pull and test before committing to fine-tuning path | Interim state |
+| **qwencritter25** | custom (Qwen2.5-VL based) | Vision (custom) | Current default model for both `newdetector` and `ollama-batcher` (per `system.json` default + batch help text). Ollama API name is `qwencritter25`; the underlying GGUF model file is `qwen25vl_critter` (Qwen25Vl_Critter). | All detection |
+| **qwen2.5vl** | ~7B params | Vision (Qwen series) | Interim upgrade path — better image understanding; pull and test before committing to fine-tuning path | Interim state |
 | **qwen2.5vl (fine-tuned)** | custom | Vision (custom) | Optimal state — your own fine-tuned version trained on your image library for high-accuracy classification. Trained offline, pulled into Ollama as a custom model. | Target |
+
+> **Historical note:** Earlier recorded validation runs (see `quickvalidator/results/`) were produced with the model `qwen3.5:4b`, which is NO LONGER USED. Those result files are preserved unchanged as a historical record. The current default model is `qwencritter25` (Ollama API name; underlying GGUF model file: `qwen25vl_critter`).
 
 **Pull command:**
 ```bash
-ollama pull qwen3.5:4b
 ollama pull qwen2.5vl
 ```
+
+> Note: The current default model `qwencritter25` is a local custom model (underlying GGUF model file: `qwen25vl_critter`); it is installed locally, not pulled from the Ollama registry.
 
 ---
 
@@ -227,7 +230,7 @@ These files are loaded at runtime by the applications and should be included in 
 
 - [ ] **.NET 10 SDK** — [dotnet.microsoft.com/download](https://dotnet.microsoft.com/download)
 - [ ] **Ollama for Windows** — [ollama.com](https://ollama.com)
-- [ ] **Ollama models**: `qwen3.5:4b` and/or `qwen3.6:35b` (pull via CLI)
+- [ ] **Ollama models**: `qwencritter25` (local custom model — see section 5 note) and/or `qwen3.6:35b` (pull via CLI)
 - [ ] **Pololu TIC Controller Software** (includes `ticcmd.exe`) — [pololu.com/page/tic](https://www.pololu.com/page/tic)
 - [ ] **Python 3.11+** — [python.org](https://www.python.org/downloads/)
 - [ ] **Flask** (`pip install flask`)
