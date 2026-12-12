@@ -1,8 +1,8 @@
 ---
 gsd_state_version: "1.0"
 status: active
-last_updated: "2026-12-04T00:00:00.000Z"
-state_head: HEAD
+stopped_at: context exhaustion at 100% (2026-11-22)
+last_updated: "2026-12-12T21:00:00.552Z"
 progress:
   total_phases: 6
   completed_phases: 6
@@ -106,13 +106,14 @@ None — all answered during questioning phase.
 
 ## Quick Tasks Completed
 
-| Date | Slug | Description | Status |
-|------|------|-------------|--------|
-| 2026-11-20 | lifetime-webcam | Added Open() + CaptureLive() lifecycle methods to WebcamCapture — camera opens once at startup, stays open across loop iterations, closes on exit. Eliminates ~9 DShow device cycles per iteration. | Complete ✓ |
-| 2026-11-20 | fix-diff-gate-event-name | Fixed diff gate that required lastState=="none" (now always applies diff check first). Added animal names to unknown-species event filenames from Ollama result.animals array. | Complete ✓ |
-| 2026-11-20 | separate-perception-from-control | Moved close cooldown from DetectionEngine time gate to ArmController.CloseAsync(). Detection runs continuously; control rate-limited independently. Replaced 60s Thread.Sleep with 2s settle wait. | Complete ✓ |
-| 2026-11-21 | ollama-raw-log | Added OllamaLogger — logs raw HTTP responses (including reasoning tokens) to timestamped files in .logs/ollama/. One file per call: ollama-YYYYMMDD-HHmmss-fff.log. | Complete ✓ |
-| 2026-11-22 | consensus-averaging | Added rolling consensus cache (last 10 results, majority-rule over last 5) in DetectionEngine to prevent false-positive arm actions from single-frame mis-detections. | Complete ✓ |
+| # | Description | Date | Commit | Status | Directory |
+| --- | ------------- | ------ | -------- | -------- | ----------- |
+| 1 | lifetime-webcam · Added Open() + CaptureLive() lifecycle methods to WebcamCapture — camera opens once at startup, stays open across loop iterations, closes on exit. Eliminates ~9 DShow device cycles per iteration. | 2026-11-20 | — | Complete ✓ | — |
+| 2 | fix-diff-gate-event-name · Fixed diff gate that required lastState=="none" (now always applies diff check first). Added animal names to unknown-species event filenames from Ollama result.animals array. | 2026-11-20 | — | Complete ✓ | — |
+| 3 | separate-perception-from-control · Moved close cooldown from DetectionEngine time gate to ArmController.CloseAsync(). Detection runs continuously; control rate-limited independently. Replaced 60s Thread.Sleep with 2s settle wait. | 2026-11-20 | — | Complete ✓ | — |
+| 4 | ollama-raw-log · Added OllamaLogger — logs raw HTTP responses (including reasoning tokens) to timestamped files in .logs/ollama/. One file per call: ollama-YYYYMMDD-HHmmss-fff.log. | 2026-11-21 | — | Complete ✓ | — |
+| 5 | consensus-averaging · Added rolling consensus cache (last 10 results, majority-rule over last 5) in DetectionEngine to prevent false-positive arm actions from single-frame mis-detections. | 2026-11-22 | — | Complete ✓ | — |
+| 261212-jfq | in my newdetector application the logic of the handling of when there is a bad animal present seems off - in that when the initial animal is detected i want the prior 2 frames that formed the 3 frame consensus to be output, but it seems that every frame that is identified as having the bad animal is outputting multiple instances of the same frame some labelled consensus and others not, but this captures redundant image frames to the events folder, and is only supposed to happen for the original 2 frames at that moment that the consensus changes from none to a bad animal such as opossum. thereafter if the consensus continues to be opossum it is not needed to output images from the consensus only from the ongoing frames being captured. | 2026-12-12 | 461ee69 | — | [261212-jfq-in-my-newdetector-application-the-logic-](./quick/261212-jfq-in-my-newdetector-application-the-logic-/) |
 
 ## Phase 6 Execution Summary
 
@@ -133,3 +134,4 @@ None — all answered during questioning phase.
 **Last session:** 2026-11-22T15:03:48.070Z
 **Stopped at:** context exhaustion at 100% (2026-11-22)
 **Resume file:** None
+**Last activity:** 2026-12-12 - Completed quick task 261212-jfq: gate consensus-frame output on the none->bad-animal consensus transition (consensus evidence frames now written only at the transition, not on every continuing bad-animal frame)
