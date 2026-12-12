@@ -268,6 +268,12 @@ def _make_cluster(cluster):
 app = Flask(__name__, template_folder="templates")
 
 
+@app.context_processor
+def inject_version():
+    """Make APP_VERSION available in all templates."""
+    return {"APP_VERSION": config.VERSION}
+
+
 def get_feeder_state():
     """Read the current feeder arm state from state.txt.
 

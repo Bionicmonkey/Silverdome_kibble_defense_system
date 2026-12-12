@@ -168,6 +168,7 @@
             background: rgba(80, 80, 120, 0.85);
         }
 
+        /* Mobile tweak */
         @media (max-width: 600px) {
             #modal-close {
                 top: 8px;
@@ -176,6 +177,14 @@
                 height: 44px;
                 font-size: 1.6rem;
             }
+        }
+
+        /* Version footer */
+        .version-footer {
+            text-align: center;
+            padding-top: 2rem;
+            font-size: 0.75rem;
+            color: #4a4a6e;
         }
     </style>
 </head>
@@ -211,6 +220,9 @@
         <button id="modal-close" onclick="closeModal(event)">&#10005;</button>
         <img id="modal-image" src="" alt="Full resolution">
     </div>
+
+    <!-- Version display (populated via Jinja context) -->
+    <div class="version-footer">Kibble Defender v{{ APP_VERSION }}</div>
 
     <script>
         const INTERVAL_MS = 5000;

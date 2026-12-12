@@ -4,6 +4,8 @@ import logging
 import sys
 from pathlib import Path
 
+VERSION = "0.1.0"
+
 logger = logging.getLogger(__name__)
 
 ANIMAL_DETECTOR_PATH = Path(r"C:\altcode\AnimalDetector")
