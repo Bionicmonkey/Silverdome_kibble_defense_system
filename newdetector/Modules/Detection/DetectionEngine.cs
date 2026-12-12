@@ -21,6 +21,12 @@ public static class DetectionEngine
     private static readonly ConcurrentQueue<(DateTime ts, string label)> _consensusBuffer = new();
     private static readonly object _consensusLock = new();
 
+    // IMPR-01: Tracks the previously resolved consensus label so the none -> bad-animal
+    // transition can be detected. Consensus evidence frames are emitted ONLY at that
+    // transition, not on every continuing bad-animal frame.
+    private static string _previousConsensus = "none";
+    private static readonly object _previousConsensusLock = new();
+
     // Rolling image buffer — prior 2 consensus frames for opossum evidence capture (IMPR-01).
     private static readonly ConcurrentQueue<(DateTime ts, byte[] image)> _imageBuffer = new();
     private static readonly object _imageBufferLock = new();
@@ -256,11 +262,27 @@ public static class DetectionEngine
             Console.WriteLine($"[Consensus] Warm-up ({_consensusBuffer.Count}/{ConsensusWindow - 1}), returning raw: {consensus}");
         }
 
-        // IMPR-01: Store this frame for consensus history images (only for non-skipped detections).
-        if (consensus != "none")
+        // IMPR-01: Store this frame for consensus history images. Keyed off the RAW vote label
+        // (not the resolved consensus) so the frames that actually contributed to the majority
+        // vote are captured — those frames are processed while the resolved consensus is still
+        // "none", so gating on the resolved consensus would leave the buffer empty at the
+        // transition moment. The voting window/threshold is unchanged.
+        if (voteLabel != "none")
             StoreConsensusImage(DateTime.UtcNow, frameBytes);
 
-        return new DetectResult(new List<string> { consensus });
+        // IMPR-01: Detect the none -> bad-animal consensus transition. Consensus evidence
+        // frames are emitted ONLY at this transition moment, not on every continuing frame.
+        bool isTransition = false;
+        lock (_previousConsensusLock)
+        {
+            if (_previousConsensus == "none" && consensus != "none")
+                isTransition = true;
+            _previousConsensus = consensus;
+        }
+        if (isTransition)
+            Console.WriteLine($"[Consensus] Transition none -> {consensus}: emitting consensus evidence frames.");
+
+        return new DetectResult(new List<string> { consensus }, IsConsensusTransition: isTransition);
     }
 
     private static double ComputeDifferencePercent(string previousImagePath, string currentImagePath, DetectionConfig detectionConfig)

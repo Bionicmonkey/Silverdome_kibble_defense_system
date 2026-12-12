@@ -189,8 +189,14 @@ public static class Program
                     EventManager.SaveDetectionState("animal");
                     EventManager.SaveLastOllamaCallUtc(DateTime.UtcNow);
 
-                    // IMPR-01: Save consensus history frames when opossum detected.
-                    if (badMatches.Any(animal => animal.Contains("opossum", StringComparison.OrdinalIgnoreCase)))
+                    // IMPR-01: Save consensus history frames ONLY at the moment the resolved
+                    // consensus transitions none -> bad animal. While the consensus continues on
+                    // the same bad animal, no consensus frames are written — only the ongoing
+                    // per-frame event photo above. Gating on result.IsConsensusTransition ensures
+                    // the evidence frames are emitted once per none->bad transition, not on every
+                    // bad-animal frame.
+                    if (result.IsConsensusTransition
+                        && badMatches.Any(animal => animal.Contains("opossum", StringComparison.OrdinalIgnoreCase)))
                     {
                         var consensusFrames = DetectionEngine.DrainConsensusFrames();
                         foreach (var frame in consensusFrames)
