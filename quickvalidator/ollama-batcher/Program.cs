@@ -139,7 +139,7 @@ class Program
         Console.WriteLine("Options:");
         Console.WriteLine("  --folder   Path to folder containing JPG images (required)");
         Console.WriteLine("  --prompt   Text prompt to send with each image (required)");
-        Console.WriteLine("  --model    Ollama model name (default: qwen3.5:4b)");
+        Console.WriteLine("  --model    Ollama model name (default: qwencritter25)");
         Console.WriteLine("  --help     Display this help information");
         Console.WriteLine();
         Console.WriteLine("Example:");
@@ -191,7 +191,7 @@ class Program
 
         if (string.IsNullOrWhiteSpace(model))
         {
-            model = "qwen3.5:4b";
+            model = "qwencritter25";
         }
 
         return (folder!, prompt!, model!);
