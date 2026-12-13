@@ -303,25 +303,27 @@ class TestGroupEvents:
     """Unit tests for group_events clustering logic."""
 
     @staticmethod
-    def _make_entry(ts_str):
+    def _make_entry(ts_str, animal="opossum"):
         """Helper to create an event entry dict.
 
         ts_str format: {YYYYMMDD}_{HHmmss} (e.g., '20261112_045846')
+        animal defaults to "opossum"; override for other-animal tests
+        (quick 261212-pg5 added the parameter for the cat regression test).
         """
         from datetime import datetime
         dt = datetime.strptime(ts_str, "%Y%m%d_%H%M%S")
         return {
-            "name": f"{ts_str.replace('_', '', 1)} opossum.jpg",
+            "name": f"{ts_str.replace('_', '', 1)} {animal}.jpg",
             "date_str": ts_str[:8],
             "timestamp": ts_str,
             "datetime": dt,
-            "animal": "opossum",
+            "animal": animal,
         }
 
     def test_grouping_burst_produces_one_cluster(self):
         """Burst of 3 entries within the event-gap threshold produces 1 cluster."""
         from MonitorApp.app import EVENT_GAP_SECONDS, group_events
-        # ~20s apart — well within EVENT_GAP_SECONDS (60s)
+        # ~20s apart — well within EVENT_GAP_SECONDS
         entries = [
             self._make_entry("20261112_045840"),
             self._make_entry("20261112_045900"),
@@ -378,24 +380,52 @@ class TestGroupEvents:
         assert clusters[0]["event_count"] == 3
 
     def test_single_minute_gap_splits(self):
-        """A gap of exactly 60s (EVENT_GAP_SECONDS) splits events."""
+        """A gap at/below EVENT_GAP_SECONDS groups events into one cluster.
+
+        Docstring corrected in quick 261212-pg5: it previously claimed a 60s
+        gap "splits" events, but group_events chains while gap <=
+        EVENT_GAP_SECONDS, so the len==1 assertion was always the correct
+        expectation. With EVENT_GAP_SECONDS now 120, a 60s gap is well within
+        the threshold.
+        """
         from MonitorApp.app import EVENT_GAP_SECONDS, group_events
         entries = [
             self._make_entry("20261112_040000"),
-            self._make_entry("20261112_040100"),  # gap = 60s = EVENT_GAP_SECONDS
+            self._make_entry("20261112_040100"),  # gap = 60s <= EVENT_GAP_SECONDS
         ]
         clusters = group_events(entries)
         assert len(clusters) == 1  # exactly at threshold should still group
 
     def test_over_threshold_gap_splits(self):
-        """Gap of 61s exceeds EVENT_GAP_SECONDS and splits events."""
+        """Gap of 121s exceeds EVENT_GAP_SECONDS (120) and splits events."""
         from MonitorApp.app import group_events
         entries = [
             self._make_entry("20261112_040000"),
-            self._make_entry("20261112_040101"),  # gap = 61s > EVENT_GAP_SECONDS
+            self._make_entry("20261112_040201"),  # gap = 121s > EVENT_GAP_SECONDS (120)
         ]
         clusters = group_events(entries)
         assert len(clusters) == 2
+
+    def test_consecutive_minute_cat_events_group(self):
+        """Regression (quick 261212-pg5): consecutive-minute cat events -> ONE cluster.
+
+        The user's Dec 11 report (192.168.1.116 deployment): cat events at
+        11:39/11:40/11:41pm fragmented into separate 1-2 picture clusters.
+        That deployment captures at a ~60s cadence (system.json
+        force_fresh_interval_seconds: 60), so consecutive same-animal events
+        sit right at the old 60s threshold and jitter splits them. With
+        EVENT_GAP_SECONDS = 120 they group into one cluster.
+        """
+        from MonitorApp.app import group_events
+        entries = [
+            self._make_entry("20261211_233900", animal="cat"),
+            self._make_entry("20261211_234000", animal="cat"),
+            self._make_entry("20261211_234100", animal="cat"),
+        ]
+        clusters = group_events(entries)
+        assert len(clusters) == 1
+        assert clusters[0]["event_count"] == 3
+        assert clusters[0]["animal"] == "cat"
 
 
 # ========== Consensus label variant grouping (quick task 261210-ihc) ==========
