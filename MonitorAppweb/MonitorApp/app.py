@@ -19,9 +19,16 @@ logger = logging.getLogger(__name__)
 MIN_JPEG_SIZE = 68
 
 # Maximum time gap (in seconds) between consecutive events to consider them
-# part of the same animal visit. Events more than 1 minute apart are treated
+# part of the same animal visit. Events more than 2 minutes apart are treated
 # as separate visits, even for the same animal.
-EVENT_GAP_SECONDS = 60
+#
+# WHY 120 (quick 261212-pg5): the 192.168.1.116 detector deployment captures
+# at a ~60s cadence (system.json force_fresh_interval_seconds: 60), so
+# consecutive same-animal events sit right at the old 60s boundary and jitter
+# pushes some pairs to 61s+, splitting one visit into 1-2 picture clusters
+# (user report: Dec 11 cat events at 11:39/11:40/11:41pm). 120s gives 2x
+# headroom for consecutive-minute events to group.
+EVENT_GAP_SECONDS = 120
 
 # Number of times to retry reading a potentially-partial snapshot on slower hardware.
 SNAPSHOT_RETRY_COUNT = 10

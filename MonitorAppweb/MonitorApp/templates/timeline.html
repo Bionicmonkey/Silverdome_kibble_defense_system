@@ -366,6 +366,22 @@
             object-fit: contain;
             user-select: none;
             -webkit-user-drag: none;
+            cursor: zoom-in;
+        }
+
+        /* Zoomed state (quick 261212-pg5): click/tap toggles natural-size
+           rendering; the modal's overflow:auto then provides panning. margin:auto
+           (instead of relying on the flex centering of .visible) keeps oversized
+           content scrollable to ALL edges — flex centering can make the start-side
+           overflow unreachable, while auto margins resolve to zero when there is
+           no free space, falling back to flex-start alignment. */
+        #image-modal img.zoomed {
+            max-width: none;
+            max-height: none;
+            width: auto;
+            height: auto;
+            margin: auto;
+            cursor: zoom-out;
         }
 
         #modal-close {
@@ -393,6 +409,18 @@
 
         /* Mobile tweak: close button a bit larger for touch */
         @media (max-width: 600px) {
+            /* Mobile thumbnail fix (quick 261212-pg5): on mobile, 100vh is the
+               LARGE viewport (includes browser chrome that is not visible), so the
+               desktop max-height calc lets thumbnails overflow the strip and their
+               bottoms get clipped by overflow-y: hidden. dvh tracks the visible
+               viewport, so the same calc now fits the strip on phones. Unsupported
+               dvh degrades gracefully to the desktop rule above. */
+            body {
+                height: 100dvh;
+            }
+            .image-scroll img {
+                max-height: calc(100dvh * 7 / 20 - 96px);
+            }
             #modal-close {
                 top: 8px;
                 right: 8px;
@@ -531,8 +559,8 @@
                 dayGroups.get(dateKey).events.push(entry);
             }
 
-            // Iterate day groups in reverse (oldest date first for reading order)
-            const sortedKeys = Array.from(dayGroups.keys()).sort();
+            // Most-recent day first (leftmost); older history proceeds to the right
+            const sortedKeys = Array.from(dayGroups.keys()).sort().reverse();
 
             const htmlParts = [];
             sortedKeys.forEach((dateKey) => {
@@ -698,6 +726,7 @@
             const modal = document.getElementById('image-modal');
             const img = document.getElementById('modal-image');
             img.src = imageUrl;
+            img.classList.remove('zoomed');   // always start at fit-to-viewport
             modal.classList.add('visible');
             // Prevent body scroll while modal is open
             document.body.style.overflow = 'hidden';
@@ -711,9 +740,29 @@
             if (e.target === modal || e.target.id === 'modal-close') {
                 modal.classList.remove('visible');
                 img.src = '';
+                img.classList.remove('zoomed');   // reset zoom for next open
                 document.body.style.overflow = '';
             }
         }
+
+        /** Toggle natural-size zoom on the modal image (click/tap the image). */
+        function toggleModalZoom() {
+            const modal = document.getElementById('image-modal');
+            const img = document.getElementById('modal-image');
+            img.classList.toggle('zoomed');
+            if (img.classList.contains('zoomed')) {
+                // Start panning from the top-left so all edges are reachable
+                modal.scrollTop = 0;
+                modal.scrollLeft = 0;
+            }
+        }
+
+        // Click/tap the modal image to toggle zoom (quick 261212-pg5).
+        // stopPropagation keeps the backdrop-close logic from firing on image clicks.
+        document.getElementById('modal-image').addEventListener('click', function (e) {
+            e.stopPropagation();
+            toggleModalZoom();
+        });
 
         // Escape key also closes the modal
         document.addEventListener('keydown', function (e) {
