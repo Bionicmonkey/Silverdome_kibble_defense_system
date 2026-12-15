@@ -17,10 +17,16 @@ public sealed class DetectionEngineTests : IDisposable
     private static string DetStatePath   => Path.Combine(Directory.GetCurrentDirectory(), StateManager.LastDetectionStateFile);
     private static string OllamaCallPath => Path.Combine(Directory.GetCurrentDirectory(), StateManager.LastOllamaCallFile);
     private static string ArmStatePath   => Path.Combine(Directory.GetCurrentDirectory(), StateManager.StateFilePath);
+    private static string TempJpgPath    => Path.Combine(Directory.GetCurrentDirectory(), "temp.jpg");
 
     public DetectionEngineTests()
     {
         StateManager.EnsureInitialized();
+        // Write a recent UTC timestamp to last_ollama_call.txt so the ForceFreshIntervalSeconds
+        // time gate does NOT fire. EnsureInitialized leaves DateTime.MinValue, which makes
+        // (UtcNow - MinValue) >= interval and skips the diff gate entirely; a fresh timestamp
+        // forces Analyze to evaluate the diff gate — the behavior these tests exercise.
+        File.WriteAllText(OllamaCallPath, DateTime.UtcNow.ToString("o"));
     }
 
     public void Dispose()
@@ -40,11 +46,12 @@ public sealed class DetectionEngineTests : IDisposable
         using var emptyMat = new Mat(1, 1, MatType.CV_8UC3, Scalar.Black);
         Cv2.ImEncode(".jpg", emptyMat, out byte[] bytes);
         File.WriteAllBytes(BaselinePath, bytes);
+        File.WriteAllBytes(TempJpgPath, bytes); // current frame identical to baseline → diff 0 → skip
         SetDetectionState("none");
 
         var result = DetectionEngine.Analyze(
             bytes, new[] { "cat", "dog", "owl" },
-            new DetectionConfig { DiffThresholdPercent = 5.0 },
+            new DetectionConfig { DiffThresholdPercentDay = 5.0, DiffThresholdPercentNight = 5.0 },
             new OllamaConfig(),
             "Identify animals.");
 
@@ -63,11 +70,12 @@ public sealed class DetectionEngineTests : IDisposable
         using var img = CreateSolidColorMat(255, 140, 100);
         Cv2.ImEncode(".jpg", img, out byte[] identicalBytes);
         File.WriteAllBytes(BaselinePath, identicalBytes);
+        File.WriteAllBytes(TempJpgPath, identicalBytes); // current frame identical to baseline → diff 0 → skip
         SetDetectionState("none");
 
         var result = DetectionEngine.Analyze(
             identicalBytes, new[] { "cat", "dog", "owl" },
-            new DetectionConfig { DiffThresholdPercent = 5.0 },
+            new DetectionConfig { DiffThresholdPercentDay = 5.0, DiffThresholdPercentNight = 5.0 },
             new OllamaConfig(),
             "Identify animals.");
 
@@ -88,12 +96,13 @@ public sealed class DetectionEngineTests : IDisposable
 
         using var blackMat = CreateSolidColorMat(0, 0, 0);
         Cv2.ImEncode(".jpg", blackMat, out byte[] frameBytes);
+        File.WriteAllBytes(TempJpgPath, frameBytes); // black frame vs white baseline → diff ~100% → no skip
 
         SetDetectionState("none");
 
         var result = DetectionEngine.Analyze(
             frameBytes, new[] { "cat", "dog", "owl" },
-            new DetectionConfig { DiffThresholdPercent = 5.0 },
+            new DetectionConfig { DiffThresholdPercentDay = 5.0, DiffThresholdPercentNight = 5.0 },
             new OllamaConfig { Endpoint = "http://localhost:11434", TimeoutSeconds = 1 },
             "Identify animals.");
 
@@ -125,12 +134,13 @@ public sealed class DetectionEngineTests : IDisposable
             for (int x = 0; x < frameImg.Cols; x++)
                 frameImg.Set<Vec3b>(y, x, new Vec3b(127, 127, 127)); // Dark gray BGR
         Cv2.ImEncode(".jpg", frameImg, out byte[] frameBytes);
+        File.WriteAllBytes(TempJpgPath, frameBytes); // gray frame vs white baseline → diff above 1% → no skip
 
         SetDetectionState("none");
 
         var lowResult = DetectionEngine.Analyze(
             frameBytes, new[] { "cat", "dog", "owl" },
-            new DetectionConfig { DiffThresholdPercent = 1.0 },
+            new DetectionConfig { DiffThresholdPercentDay = 1.0, DiffThresholdPercentNight = 1.0 },
             new OllamaConfig { TimeoutSeconds = 1 },
             "Identify animals.");
 
@@ -140,15 +150,49 @@ public sealed class DetectionEngineTests : IDisposable
         // --- High threshold test: frame identical to baseline → diff = 0% < 90% → skip ---
         Cv2.ImEncode(".jpg", frameImg, out byte[] grayBytes);
         File.WriteAllBytes(BaselinePath, grayBytes); // Same gray image as baseline
+        File.WriteAllBytes(TempJpgPath, grayBytes); // temp.jpg identical to baseline → diff 0 → skip
 
         var identicalResult = DetectionEngine.Analyze(
             grayBytes, new[] { "cat", "dog", "owl" },
-            new DetectionConfig { DiffThresholdPercent = 90.0 },
+            new DetectionConfig { DiffThresholdPercentDay = 90.0, DiffThresholdPercentNight = 90.0 },
             new OllamaConfig(),
             "Identify animals.");
 
         // Identical frame against itself: diff=0 < 90 → skip, even without time gate
         Assert.True(identicalResult.WasSkipped);
+    }
+
+    // ===================== ResolveDiffThreshold tests (time-of-day selection) =====================
+
+    /// <summary>
+    /// ResolveDiffThreshold_DayHours_ReturnsDayValue: During the daytime window
+    /// (7am–6pm local time, hour >= 7 && hour < 18) the day threshold is selected.
+    /// Pins the user's boundaries: 07:00 is DAY, 17:59 is DAY.
+    /// </summary>
+    [Fact]
+    public void ResolveDiffThreshold_DayHours_ReturnsDayValue()
+    {
+        var config = new DetectionConfig { DiffThresholdPercentDay = 3.0, DiffThresholdPercentNight = 0.5 };
+
+        Assert.Equal(3.0, DetectionEngine.ResolveDiffThreshold(config, new DateTime(2026, 12, 14, 7, 0, 0)));
+        Assert.Equal(3.0, DetectionEngine.ResolveDiffThreshold(config, new DateTime(2026, 12, 14, 12, 0, 0)));
+        Assert.Equal(3.0, DetectionEngine.ResolveDiffThreshold(config, new DateTime(2026, 12, 14, 17, 59, 0)));
+    }
+
+    /// <summary>
+    /// ResolveDiffThreshold_NightHours_ReturnsNightValue: During night hours
+    /// (6pm–7am local time) the night threshold is selected. Pins the user's
+    /// boundaries: 18:00 is NIGHT, 06:59 is NIGHT.
+    /// </summary>
+    [Fact]
+    public void ResolveDiffThreshold_NightHours_ReturnsNightValue()
+    {
+        var config = new DetectionConfig { DiffThresholdPercentDay = 3.0, DiffThresholdPercentNight = 0.5 };
+
+        Assert.Equal(0.5, DetectionEngine.ResolveDiffThreshold(config, new DateTime(2026, 12, 14, 18, 0, 0)));
+        Assert.Equal(0.5, DetectionEngine.ResolveDiffThreshold(config, new DateTime(2026, 12, 14, 23, 0, 0)));
+        Assert.Equal(0.5, DetectionEngine.ResolveDiffThreshold(config, new DateTime(2026, 12, 14, 0, 0, 0)));
+        Assert.Equal(0.5, DetectionEngine.ResolveDiffThreshold(config, new DateTime(2026, 12, 14, 6, 59, 0)));
     }
 
     // ===================== ResponseParser tests =====================
@@ -238,7 +282,7 @@ public sealed class DetectionEngineTests : IDisposable
     /// <summary>Cleans up all state files that DetectionEngine may have written.</summary>
     private void CleanupStateFiles()
     {
-        foreach (var path in new[] { BaselinePath, DetStatePath, OllamaCallPath, ArmStatePath })
+        foreach (var path in new[] { BaselinePath, DetStatePath, OllamaCallPath, ArmStatePath, TempJpgPath })
         {
             if (File.Exists(path))
                 try { File.Delete(path); } catch { /* ignore */ }
