@@ -226,7 +226,7 @@ Reference detector.exe flow (C:\altcode\detector\Program.cs):
 4. If diff < 2% AND prev run was "none" → skip Ollama, return 0 immediately
 5. If >60s since last Ollama call → force fresh check regardless of diff
 6. Scale image to max 800px before base64 encoding
-7. POST to http://127.0.0.1:11434/api/chat with qwen3.5:4b model
+7. POST to http://127.0.0.1:11434/api/chat with qwencritter25 model
 8. Parse response: split on comma/space/newline, filter to known species
 9. Cat → RunArmCommand("open") + PlayHardcodedAlarm("Cat Alarm.wav") + webcamdemo capture
 10. Opossum → RunArmCommand("close") + SaveEventImageCopy("Arm Close") + Play("possum Alarm.wav") + sleep 60s + webcamdemo

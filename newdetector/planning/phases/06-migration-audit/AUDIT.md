@@ -73,7 +73,7 @@ Comparing all functionality from three original Python/.NET apps against the new
 | Function | Reference (old) | .NET (new) | Match? | Notes |
 |----------|-----------------|-----------|--------|-------|
 | Endpoint `http://127.0.0.1:11434/api/chat` | `detector.cs:506` -- hardcoded | ConfigLoader defaults: endpoint + api_path from system.json (default matches) | YES | Identical URL with configurable override support |
-| Model `qwen3.5:4b` | `detector.cs:521` -- hardcoded in payload | ConfigLoader defaults: model field, default = "qwen3.5:4b" | YES | Default matches exactly |
+| Model `qwencritter25` | `detector.cs:521` -- hardcoded in payload | ConfigLoader defaults: model field, default = "qwencritter25" | YES | Default matches exactly |
 | stream=false | `detector.cs:522` | OllamaClient.cs:52 -- `stream = false` | YES | Identical |
 | 60s HTTP timeout | `detector.cs:539` -- `httpClient.Timeout = 60s` | ConfigLoader defaults: TimeoutSeconds = 60; applied via CancellationTokenSource | YES | Same effective timeout |
 | Base64 image encoding | `detector.cs:132` -- `Convert.ToBase64String(imageBytes)` | OllamaClient.cs:49 -- same `Convert.ToBase64String()` | YES | Identical |
@@ -200,7 +200,7 @@ Comparing all functionality from three original Python/.NET apps against the new
 |----------|-----------------|-----------|--------|-------|
 | system.json: webcam config loaded | Hardcoded defaults in original | ConfigLoader.LoadSystem() deserializes webcam section with same defaults (index 0, retries 3, backoff 1s) | YES | Identical defaults |
 | system.json: detection thresholds | Hardcoded constants (2%, 800px, 160x120, threshold 120, 60s) | ConfigLoader loads detection section with matching defaults | YES | All values match original hardcoded constants |
-| system.json: ollama config | Hardcoded URL/model/timeout | ConfigLoader loads with same defaults (endpoint, api_path, model qwen3.5:4b, timeout 60s) | YES | Identical |
+| system.json: ollama config | Hardcoded URL/model/timeout | ConfigLoader loads with same defaults (endpoint, api_path, model qwencritter25, timeout 60s) | YES | Identical |
 | system.json: arm positions and wait | Hardcoded (1500, 0, 15s) | ConfigLoader loads with matching defaults | YES | Identical |
 | system.json: alarm file names | Hardcoded strings in detector.cs | ConfigLoader loads alarm section with same filenames | YES | Identical |
 | animals.json: species whitelist | Hardcoded `["cat","dog","opossum","ferret"]` in AnimalsConfig default | Same default loaded from animals.json or used as fallback | YES | Identical defaults |
