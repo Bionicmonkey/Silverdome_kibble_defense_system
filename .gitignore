@@ -52,7 +52,21 @@ $RECYCLE.BIN/
 
 # ─── Claude Code worktrees (ephemeral — never commit) ───
 **/.claude/worktrees/
-**.claude/scheduled_tasks.lock
+**/.claude/scheduled_tasks.lock
 
 # ─── STL files (uncomment to exclude large binary mesh files) ───
 # *.stl
+
+# ─── Local build/deploy artifacts, duplicates & archives (not source) ───
+RunningFolder/
+newdetector - windows/
+newdetector/e/
+newdetector.zip
+MonitorAppweb/copies
+
+# ─── Generated test output (results/README.md stays tracked) ───
+quickvalidator/results/
+
+# ─── Local Claude Code config (machine-specific, never commit) ───
+**/.claude/settings.local.json
+**/.claude/CLAUDE.md
