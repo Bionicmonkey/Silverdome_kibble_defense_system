@@ -177,7 +177,7 @@ public record DetectionConfig
     public int[] ResizeCompareDims { get; init; } = [160, 120];
 
     [JsonPropertyName("rgb_delta_threshold")]
-    public int RgbDeltaThreshold { get; init; } = 120;
+    public int RgbDeltaThreshold { get; init; } = 15;
 
     [JsonPropertyName("force_fresh_interval_seconds")]
     public int ForceFreshIntervalSeconds { get; init; } = 60;
@@ -192,7 +192,7 @@ public record OllamaConfig
     public string ApiPath { get; init; } = "/api/chat";
 
     [JsonPropertyName("model")]
-    public string Model { get; init; } = "qwen3.5:4b";
+    public string Model { get; init; } = "qwencritter25";
 
     [JsonPropertyName("timeout_seconds")]
     public int TimeoutSeconds { get; init; } = 60;
