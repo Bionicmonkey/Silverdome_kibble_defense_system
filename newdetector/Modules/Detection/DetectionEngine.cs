@@ -154,6 +154,32 @@ public static class DetectionEngine
         return label; // night hours — no override, let detection stand
     }
 
+    // ===================== Time-of-day diff threshold selection =====================
+    // NOTE: This window (7am–6pm local time) is deliberately DISTINCT from
+    // ApplyDaytimeRule's 7am–5pm opossum→cat window above. Different boundaries,
+    // different purpose — do not conflate them.
+
+    /// <summary>First hour (inclusive, local time) of the daytime diff-threshold window: 7am.</summary>
+    public const int DayThresholdStartHour = 7;
+
+    /// <summary>Hour (EXCLUSIVE, local time) at which the daytime window ends and night begins: 6pm (hour 18).</summary>
+    public const int DayThresholdEndHour = 18;
+
+    /// <summary>
+    /// True when <paramref name="localTime"/> falls inside the daytime diff-threshold window
+    /// (7am–6pm local time, i.e. hour >= 7 && hour < 18). Deliberately distinct from
+    /// ApplyDaytimeRule's 7am–5pm opossum window.
+    /// </summary>
+    public static bool IsDaytimeThresholdWindow(DateTime localTime)
+        => localTime.Hour >= DayThresholdStartHour && localTime.Hour < DayThresholdEndHour;
+
+    /// <summary>
+    /// Selects the diff-gate threshold for the given local wall-clock time:
+    /// DiffThresholdPercentDay during 7am–6pm, DiffThresholdPercentNight during 6pm–7am.
+    /// </summary>
+    public static double ResolveDiffThreshold(DetectionConfig config, DateTime localTime)
+        => IsDaytimeThresholdWindow(localTime) ? config.DiffThresholdPercentDay : config.DiffThresholdPercentNight;
+
     /// <summary>
     /// Analyzes a single frame through the detection pipeline.
     /// </summary>
@@ -190,7 +216,7 @@ public static class DetectionEngine
             var fullPath = Path.GetFullPath("temp.jpg");
             double diff = ComputeDifferencePercent(fullPath, StateManager.LastNoAnimalJpgPath, detectionConfig);
 
-            double threshold = detectionConfig.DiffThresholdPercent;
+            double threshold = ResolveDiffThreshold(detectionConfig, DateTime.Now);
             if (diff < threshold)
             {
                 Console.WriteLine($"[Detection] Skipped (diff={diff:F1}% < {threshold}%)");

@@ -164,8 +164,11 @@ public record WebcamConfig
 
 public record DetectionConfig
 {
-    [JsonPropertyName("diff_threshold_percent")]
-    public double DiffThresholdPercent { get; init; } = 0.2;
+    [JsonPropertyName("diff_threshold_percent_day")]
+    public double DiffThresholdPercentDay { get; init; } = 3.0;
+
+    [JsonPropertyName("diff_threshold_percent_night")]
+    public double DiffThresholdPercentNight { get; init; } = 0.5;
 
     [JsonPropertyName("scale_max_width")]
     public int ScaleMaxWidth { get; init; } = 800;
