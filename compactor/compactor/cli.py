@@ -3,14 +3,22 @@
 Exit codes: 0 success; 1 config error (ConfigError caught — message to
 stderr, no traceback). Phase 1 is DRY-RUN ONLY (SAFE-01): no --apply flag
 and no deletion code exists anywhere in the package.
+
+Pipeline (Task 4): load config -> --events-dir override -> scan_events
+(MonitorAppweb's enumerator+grouper via the seam) -> select_kept (pure
+curve) per event -> RunReport -> console (D-08).
 """
 
 import argparse
 import logging
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from compactor.config import ConfigError, load_config, validate_events_dir
+from compactor.cull import select_kept
+from compactor.report import RunReport, format_run_report
+from compactor.scanner import scan_events
 
 logger = logging.getLogger(__name__)
 
@@ -63,15 +71,42 @@ def main(argv=None) -> int:
         # CONF-01: the CLI override wins over the config file value.
         cfg.events_dir = validate_events_dir(str(args.events_dir))
 
-    # Task 4 wires the scan -> cull -> report pipeline here. For Task 3 the
-    # CLI resolves + validates config and reports the resolved summary.
     logger.debug("resolved config: %r", cfg)
-    print(f"config file:      {args.config}")
-    print(f"events dir:       {cfg.events_dir}")
-    print(f"cull curve tiers: {len(cfg.cull_curve)}")
-    print(f"probe count:      {cfg.probe_count}")
-    print(f"ollama endpoint:  {cfg.ollama_endpoint} (model {cfg.ollama_model})")
-    print("mode: DRY RUN — no files modified (Phase 1)")
+
+    # Single timestamp for the whole run (D-09 per-event granularity).
+    run_time = datetime.now()
+
+    # MonitorAppweb's enumerator + grouper via the seam — zero reimplementation.
+    events = scan_events(cfg)
+
+    rows = []
+    total_would_cull = 0
+    for ev in events:
+        timestamps = [m["datetime"] for m in ev.members]
+        kept_idx = select_kept(timestamps, cfg.cull_curve)
+        would_cull = len(ev.members) - len(kept_idx)
+        total_would_cull += would_cull
+        rows.append(
+            {
+                "date_str": ev.date_str,
+                "animal": ev.animal,
+                "images": ev.event_count,
+                "would_cull": would_cull,
+                "kept": len(kept_idx),
+            }
+        )
+
+    report = RunReport(
+        run_time=run_time.isoformat(),
+        events_dir=cfg.events_dir,
+        dry_run=True,  # SAFE-01: Phase 1 has NO --apply flag and no deletion code.
+        events=rows,
+        totals={
+            "events": len(events),
+            "images_would_be_culled": total_would_cull,
+        },
+    )
+    print(format_run_report(report))
     return 0
 
 
