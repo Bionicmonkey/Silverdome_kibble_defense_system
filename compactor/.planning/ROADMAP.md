@@ -46,8 +46,13 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. All images in a compacted event are renamed to `<datetime> <species> (<name>).jpg`, with the datetime prefix preserved byte-for-byte; kept-image gaps never exceed 120s (verified by the web app's own grouping logic).
   5. The compactor never touches events whose filenames already contain a parenthetical marker, never deletes boundary images or an event's only image, and LLM-returned names are sanitized for Windows filename legality.
 **Plans**: 3 plans
+**Wave 1**
 - [ ] 02-01-PLAN.md — The atomic per-event pass: cull curve + gap cap + CULL-05 guards, rename-before-delete ordering, filename-as-state idempotency (CULL-01..05, IDEM-01..03)
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 02-02-PLAN.md — Cat identification & naming: Ollama wrapper, probe selection, majority vote, name sanitization (IDENT-01..05)
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 02-03-PLAN.md — Real-data validation gate: audit log, dry-run parity gate, destructive apply run, regression lock (all 13)
 
 ### Phase 3: Web Compatibility & Prompt Testing
