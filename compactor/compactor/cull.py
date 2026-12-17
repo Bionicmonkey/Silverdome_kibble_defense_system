@@ -5,8 +5,10 @@ reads, no mutation of inputs. Phase 2 wires deletion against this exact
 contract — the semantics below are pinned, not incidental.
 
 The event-gap cap post-pass (CULL-02: kept-image gaps never exceed the
-MonitorAppweb event gap) is Phase 2 scope; this module reports curve-only
-counts and contains no gap constant of its own (GROUP-02).
+MonitorAppweb event gap) and the CULL-05 boundary guards live in this module
+as PURE functions (apply_gap_cap, guarded_kept). The gap is a PARAMETER — the
+caller imports EVENT_GAP_SECONDS through the seam and passes it in — so this
+module contains no gap constant of its own (GROUP-02).
 """
 
 from datetime import datetime
@@ -72,4 +74,66 @@ def select_kept(timestamps: List[datetime], curve: List[CullTier]) -> List[int]:
             # band-relative positions 0, N, 2N, ...
             kept.extend(members[j] for j in range(0, len(members), keep_every))
 
+    return sorted(kept)
+
+
+def apply_gap_cap(timestamps: List[datetime], kept_idx: List[int], gap) -> List[int]:
+    """CULL-02 post-pass: cap consecutive kept-image gaps at `gap` seconds.
+
+    PURE: no I/O, no logging, no mutation of inputs. `gap` is the imported
+    EVENT_GAP_SECONDS — the caller passes it through the seam; this module
+    holds no gap constant of its own (GROUP-02).
+
+    Contract (pinned):
+      - `timestamps`: chronologically-sorted datetimes for ONE event.
+      - `kept_idx`: kept indices (from select_kept); order/duplicates ignored.
+      - Wherever a consecutive KEPT gap is STRICTLY greater than `gap`, fill
+        the entire source-index span between the two kept indices. Filling the
+        full span is the minimal construction that guarantees the invariant:
+        every consecutive kept gap then equals a source gap (<= gap, because
+        group_events chained the event into one cluster).
+      - A kept gap EXACTLY equal to `gap` is left alone (strictly-greater test).
+      - Empty input -> []; single-element input -> that element; two-element
+        input -> both (no span to fill).
+      - Idempotent: applying it twice equals applying it once.
+    """
+    kept = sorted(set(kept_idx))
+    if len(kept) < 2:
+        return kept
+    result = list(kept)
+    changed = True
+    while changed:
+        changed = False
+        new = [result[0]]
+        for k in range(1, len(result)):
+            i, j = result[k - 1], result[k]
+            gap_s = (timestamps[j] - timestamps[i]).total_seconds()
+            if gap_s > gap and j > i + 1:
+                new.extend(range(i + 1, j))  # fill the culled span
+                changed = True
+            new.append(j)
+        result = sorted(set(new))
+    return result
+
+
+def guarded_kept(timestamps: List[datetime], kept_idx: List[int]) -> List[int]:
+    """CULL-05 explicit guards: never delete an event's only image or boundaries.
+
+    PURE: no I/O, no logging, no mutation of inputs. Index arithmetic only —
+    no distance arithmetic, so no precision surface.
+
+    Contract (pinned):
+      - Empty input -> [].
+      - Single-image event -> [0] (its only image is always kept).
+      - Otherwise index 0 (first) and index len(timestamps)-1 (last) are
+        ALWAYS present in the output, in addition to kept_idx.
+      - The guard is index arithmetic; it does not depend on the curve.
+    """
+    if not timestamps:
+        return []
+    if len(timestamps) == 1:
+        return [0]
+    kept = set(kept_idx)
+    kept.add(0)  # first (boundary)
+    kept.add(len(timestamps) - 1)  # last (boundary)
     return sorted(kept)

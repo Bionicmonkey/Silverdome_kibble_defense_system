@@ -8,6 +8,9 @@
     {"max_distance_seconds": null, "keep_every": 10}
   ],
   "probe_count": 3,
+  "prompt_file": "identify_prompt.txt",
+  "probe_margin": 3,
+  "identify_retries": 3,
   "ollama": {
     "endpoint": "http://192.168.1.186:11434",
     "model": "qwencritter25",
