@@ -76,8 +76,70 @@ def validate_events_dir(value) -> str:
     return str(resolved)
 
 
+def validate_config(cfg: CompactorConfig) -> None:
+    """Validate a fully-built CompactorConfig (CONF-01/02/03, D-03).
+
+    Fail-fast: every invalid shape raises a ConfigError naming the offending
+    key — never a traceback, never a silent wrong default. This is the SINGLE
+    source of truth for value validation; load_config() delegates to it after
+    building the dataclass. Mutates cfg.events_dir to the resolved path (CONF-01).
+    """
+    # --- events_dir (CONF-01, D-03: the config file is definitive) ---
+    cfg.events_dir = validate_events_dir(cfg.events_dir)
+
+    # --- settling_threshold_seconds (D-07: None => 3 x EVENT_GAP_SECONDS) ---
+    if cfg.settling_threshold_seconds is not None:
+        _require_int(cfg.settling_threshold_seconds, "settling_threshold_seconds", minimum=0)
+
+    # --- cull_curve (CONF-03): non-empty; keep_every >= 1; max_distance_seconds
+    # strictly ascending; the LAST tier must be null (unbounded) ---
+    if not cfg.cull_curve:
+        raise ConfigError("cull_curve must be a non-empty list of tiers (CONF-03)")
+    prev_max = None
+    for i, tier in enumerate(cfg.cull_curve):
+        _require_int(tier.keep_every, f"cull_curve[{i}].keep_every", minimum=1)
+        if tier.max_distance_seconds is not None:
+            _require_int(tier.max_distance_seconds, f"cull_curve[{i}].max_distance_seconds", minimum=0)
+            if prev_max is not None and tier.max_distance_seconds <= prev_max:
+                raise ConfigError(
+                    f"cull_curve[{i}].max_distance_seconds must be strictly ascending "
+                    f"(got {tier.max_distance_seconds} after {prev_max})"
+                )
+            prev_max = tier.max_distance_seconds
+        elif i != len(cfg.cull_curve) - 1:
+            raise ConfigError(
+                "cull_curve: a null max_distance_seconds tier (unbounded) is only "
+                "allowed as the LAST tier"
+            )
+    if cfg.cull_curve[-1].max_distance_seconds is not None:
+        raise ConfigError(
+            "cull_curve: the LAST tier must have max_distance_seconds null (unbounded), "
+            "otherwise images beyond the final boundary fall off the curve"
+        )
+
+    # --- probe_count (reserved for Phase 2; CONF-03) ---
+    _require_int(cfg.probe_count, "probe_count", minimum=1)
+
+    # --- ollama (CONF-02 keys reserved; Phase 1 makes NO Ollama calls) ---
+    if not isinstance(cfg.ollama_endpoint, str) or not (
+        cfg.ollama_endpoint.startswith("http://") or cfg.ollama_endpoint.startswith("https://")
+    ):
+        raise ConfigError(f"ollama.endpoint must start with http:// or https://, got: {cfg.ollama_endpoint!r}")
+    if not isinstance(cfg.ollama_model, str) or not cfg.ollama_model.strip():
+        raise ConfigError(f"ollama.model must be a non-empty string, got: {cfg.ollama_model!r}")
+    _require_int(cfg.ollama_timeout_seconds, "ollama.timeout_seconds", minimum=1)
+    if not isinstance(cfg.ollama_keep_alive, str) or not cfg.ollama_keep_alive.strip():
+        raise ConfigError(f"ollama.keep_alive must be a non-empty string, got: {cfg.ollama_keep_alive!r}")
+    if cfg.ollama_num_ctx is not None:
+        _require_int(cfg.ollama_num_ctx, "ollama.num_ctx", minimum=1)
+
+
 def load_config(path: Path) -> CompactorConfig:
-    """Load + validate the JSON config at path (D-10). Raises ConfigError."""
+    """Load + validate the JSON config at path (D-10). Raises ConfigError.
+
+    Parsing + shape checks + default application happen here; ALL value
+    validation is delegated to validate_config() (the single source of truth).
+    """
     path = Path(path)
     try:
         with open(path, "r", encoding="utf-8") as f:
@@ -91,80 +153,41 @@ def load_config(path: Path) -> CompactorConfig:
     if not isinstance(raw, dict):
         raise ConfigError(f"config file must contain a JSON object: {path}")
 
-    # --- events_dir (CONF-01, D-03: the config file is definitive) ---
-    events_dir = validate_events_dir(raw.get("events_dir", ""))
-
-    # --- settling_threshold_seconds (D-07: None => 3 x EVENT_GAP_SECONDS) ---
-    settling = raw.get("settling_threshold_seconds", None)
-    if settling is not None:
-        _require_int(settling, "settling_threshold_seconds", minimum=0)
-
-    # --- cull_curve (CONF-03): non-empty; keep_every >= 1; max_distance_seconds
-    # strictly ascending; the LAST tier must be null (unbounded) ---
+    # --- shape checks (raw JSON structure) ---
     curve_raw = raw.get("cull_curve")
     if not isinstance(curve_raw, list) or not curve_raw:
         raise ConfigError("cull_curve must be a non-empty list of tiers (CONF-03)")
-    curve: List[CullTier] = []
-    prev_max = None
     for i, tier_raw in enumerate(curve_raw):
         if not isinstance(tier_raw, dict):
             raise ConfigError(f"cull_curve[{i}] must be an object")
-        max_dist = tier_raw.get("max_distance_seconds", None)
-        keep_every = _require_int(tier_raw.get("keep_every"), f"cull_curve[{i}].keep_every", minimum=1)
-        if max_dist is not None:
-            _require_int(max_dist, f"cull_curve[{i}].max_distance_seconds", minimum=0)
-            if prev_max is not None and max_dist <= prev_max:
-                raise ConfigError(
-                    f"cull_curve[{i}].max_distance_seconds must be strictly ascending "
-                    f"(got {max_dist} after {prev_max})"
-                )
-            prev_max = max_dist
-        elif i != len(curve_raw) - 1:
-            raise ConfigError(
-                "cull_curve: a null max_distance_seconds tier (unbounded) is only "
-                "allowed as the LAST tier"
-            )
-        curve.append(CullTier(max_distance_seconds=max_dist, keep_every=keep_every))
-    if curve[-1].max_distance_seconds is not None:
-        raise ConfigError(
-            "cull_curve: the LAST tier must have max_distance_seconds null (unbounded), "
-            "otherwise images beyond the final boundary fall off the curve"
-        )
-
-    # --- probe_count (reserved for Phase 2; CONF-03) ---
-    probe_count = _require_int(raw.get("probe_count", 3), "probe_count", minimum=1)
-
-    # --- ollama (CONF-02 keys reserved; Phase 1 makes NO Ollama calls) ---
     ollama_raw = raw.get("ollama", {})
     if not isinstance(ollama_raw, dict):
         raise ConfigError("ollama must be an object")
-    endpoint = ollama_raw.get("endpoint", "http://127.0.0.1:11434")
-    if not isinstance(endpoint, str) or not (
-        endpoint.startswith("http://") or endpoint.startswith("https://")
-    ):
-        raise ConfigError(f"ollama.endpoint must start with http:// or https://, got: {endpoint!r}")
-    model = ollama_raw.get("model", "qwencritter25")
-    if not isinstance(model, str) or not model.strip():
-        raise ConfigError(f"ollama.model must be a non-empty string, got: {model!r}")
-    timeout = _require_int(ollama_raw.get("timeout_seconds", 120), "ollama.timeout_seconds", minimum=1)
-    keep_alive = ollama_raw.get("keep_alive", "5m")
-    if not isinstance(keep_alive, str) or not keep_alive.strip():
-        raise ConfigError(f"ollama.keep_alive must be a non-empty string, got: {keep_alive!r}")
-    num_ctx = ollama_raw.get("num_ctx", None)
-    if num_ctx is not None:
-        _require_int(num_ctx, "ollama.num_ctx", minimum=1)
 
-    return CompactorConfig(
-        events_dir=events_dir,
-        settling_threshold_seconds=settling,
-        cull_curve=curve,
-        probe_count=probe_count,
-        ollama_endpoint=endpoint,
-        ollama_model=model,
-        ollama_timeout_seconds=timeout,
-        ollama_keep_alive=keep_alive,
-        ollama_num_ctx=num_ctx,
+    # --- apply defaults + build the dataclass ---
+    # CONF-02: the endpoint default ships now (http://192.168.1.186:11434,
+    # matching newdetector's system.json); the VALUE is a Phase 2 decision.
+    cfg = CompactorConfig(
+        events_dir=raw.get("events_dir", ""),
+        settling_threshold_seconds=raw.get("settling_threshold_seconds", None),
+        cull_curve=[
+            CullTier(
+                max_distance_seconds=tier_raw.get("max_distance_seconds", None),
+                keep_every=tier_raw.get("keep_every"),
+            )
+            for tier_raw in curve_raw
+        ],
+        probe_count=raw.get("probe_count", 3),
+        ollama_endpoint=ollama_raw.get("endpoint", "http://192.168.1.186:11434"),
+        ollama_model=ollama_raw.get("model", "qwencritter25"),
+        ollama_timeout_seconds=ollama_raw.get("timeout_seconds", 120),
+        ollama_keep_alive=ollama_raw.get("keep_alive", "5m"),
+        ollama_num_ctx=ollama_raw.get("num_ctx", None),
     )
+
+    # --- value validation (fail-fast, names the offending key) ---
+    validate_config(cfg)
+    return cfg
 
 
 def effective_settling_threshold(cfg: CompactorConfig) -> int:
