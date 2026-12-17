@@ -1,0 +1,18 @@
+{
+  "events_dir": "C:\\AnimalDetectorRoot\\events",
+  "settling_threshold_seconds": null,
+  "cull_curve": [
+    {"max_distance_seconds": 60, "keep_every": 1},
+    {"max_distance_seconds": 240, "keep_every": 4},
+    {"max_distance_seconds": 480, "keep_every": 6},
+    {"max_distance_seconds": null, "keep_every": 10}
+  ],
+  "probe_count": 3,
+  "ollama": {
+    "endpoint": "http://192.168.1.186:11434",
+    "model": "qwencritter25",
+    "timeout_seconds": 120,
+    "keep_alive": "5m",
+    "num_ctx": null
+  }
+}
