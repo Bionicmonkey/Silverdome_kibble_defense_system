@@ -15,9 +15,19 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from compactor.config import ConfigError, load_config, validate_events_dir
+from compactor.config import (
+    ConfigError,
+    effective_settling_threshold,
+    load_config,
+    validate_events_dir,
+)
 from compactor.cull import select_kept
-from compactor.report import RunReport, format_run_report
+from compactor.report import (
+    EventRow,
+    RunReport,
+    format_cull_curve_summary,
+    format_run_report,
+)
 from compactor.scanner import scan_events
 
 logger = logging.getLogger(__name__)
@@ -79,32 +89,47 @@ def main(argv=None) -> int:
     # MonitorAppweb's enumerator + grouper via the seam — zero reimplementation.
     events = scan_events(cfg, run_time)
 
+    # Per-event error isolation (SAFE-02): one bad event never aborts the run —
+    # it lands in the Errors section and the run continues.
     rows = []
-    total_would_cull = 0
+    errors = []
     for ev in events:
-        timestamps = [m["datetime"] for m in ev.members]
-        kept_idx = select_kept(timestamps, cfg.cull_curve)
-        would_cull = len(ev.members) - len(kept_idx)
-        total_would_cull += would_cull
-        rows.append(
-            {
-                "date_str": ev.date_str,
-                "animal": ev.animal,
-                "images": ev.event_count,
-                "would_cull": would_cull,
-                "kept": len(kept_idx),
-            }
-        )
+        try:
+            timestamps = [m["datetime"] for m in ev.members]
+            kept_idx = select_kept(timestamps, cfg.cull_curve)
+            would_cull = len(ev.members) - len(kept_idx)
+            status = "skipped-in-progress" if ev.in_progress else "processed"
+            rows.append(
+                EventRow(
+                    date_str=ev.date_str,
+                    animal=ev.animal,
+                    images=ev.event_count,
+                    would_cull=would_cull,
+                    kept=len(kept_idx),
+                    status=status,
+                )
+            )
+        except Exception as exc:  # isolation boundary — record and continue
+            errors.append(f"{ev.date_str} {ev.animal}: {exc}")
+            rows.append(
+                EventRow(
+                    date_str=ev.date_str,
+                    animal=ev.animal,
+                    images=ev.event_count,
+                    would_cull=0,
+                    kept=0,
+                    status="error",
+                )
+            )
 
     report = RunReport(
         run_time=run_time.isoformat(),
         events_dir=cfg.events_dir,
         dry_run=True,  # SAFE-01: Phase 1 has NO --apply flag and no deletion code.
+        settling_threshold=effective_settling_threshold(cfg),
+        cull_curve_summary=format_cull_curve_summary(cfg.cull_curve),
         events=rows,
-        totals={
-            "events": len(events),
-            "images_would_be_culled": total_would_cull,
-        },
+        errors=errors,
     )
     print(format_run_report(report))
     return 0

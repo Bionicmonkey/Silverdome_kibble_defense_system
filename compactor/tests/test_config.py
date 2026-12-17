@@ -165,5 +165,5 @@ class TestCliOverride:
         assert rc == 0
         out = capsys.readouterr().out
         assert str(tmp_path) in out, "report must show the overridden events dir"
-        # Empty override dir -> zero events, clean exit.
-        assert "Events: 0" in out
+        # Empty override dir -> zero events, clean exit (SAFE-02 Totals line).
+        assert "Events processed: 0" in out
