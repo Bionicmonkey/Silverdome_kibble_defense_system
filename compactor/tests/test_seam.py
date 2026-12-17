@@ -192,6 +192,8 @@ class TestGroupingParitySynthetic:
         shutil.rmtree(td, ignore_errors=True)
 
     def test_grouping_parity_synthetic(self, synthetic_events_dir):
+        from datetime import datetime
+
         from compactor.config import CullTier, CompactorConfig
         from compactor.grouping import enumerate_events, group_events
         from compactor.scanner import scan_events
@@ -213,7 +215,8 @@ class TestGroupingParitySynthetic:
             ollama_num_ctx=None,
         )
 
-        scanned = scan_events(cfg)
+        # Synthetic events are from 2026-11-12/13 — long settled at run time.
+        scanned = scan_events(cfg, datetime.now())
         reference = group_events(enumerate_events())
 
         def scan_key(ev):

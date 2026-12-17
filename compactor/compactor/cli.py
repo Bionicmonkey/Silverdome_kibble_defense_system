@@ -77,7 +77,7 @@ def main(argv=None) -> int:
     run_time = datetime.now()
 
     # MonitorAppweb's enumerator + grouper via the seam — zero reimplementation.
-    events = scan_events(cfg)
+    events = scan_events(cfg, run_time)
 
     rows = []
     total_would_cull = 0
