@@ -43,7 +43,8 @@ def get_snapshot_file_path() -> str:
 
 # --- Events directory config ---
 
-EVENTS_DIR = Path(r"C:\altcode\AnimalDetector\events")
+# D-05 (compactor Phase 1): aligned to the test folder so the web timeline and the compactor read the same data during grouping-parity verification.
+EVENTS_DIR = Path(r"C:\AnimalDetectorRoot\events")
 EVENTS_DIR_VALID = False
 if EVENTS_DIR.exists() and EVENTS_DIR.is_dir():
     EVENTS_DIR_VALID = True
