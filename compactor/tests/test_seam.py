@@ -81,8 +81,10 @@ class TestSeamIdentity:
             }
 
         # Newest-first input (enumerate_events order) — grouping is order-agnostic.
+        # All three entries sit within EVENT_GAP_SECONDS of each other (24s, 30s
+        # gaps), so they form ONE cluster.
         entries = [
-            entry("20261112_050230"),
+            entry("20261112_045940"),
             entry("20261112_045910"),
             entry("20261112_045846"),
         ]
@@ -101,4 +103,4 @@ class TestSeamIdentity:
         # Existing cluster keys unchanged.
         assert member_clusters[0]["event_count"] == 3
         assert member_clusters[0]["start_ts"] == "20261112_045846"
-        assert member_clusters[0]["end_ts"] == "20261112_050230"
+        assert member_clusters[0]["end_ts"] == "20261112_045940"
