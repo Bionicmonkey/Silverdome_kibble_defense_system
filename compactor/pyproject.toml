@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "compactor"
+version = "0.1.0"
+description = "Periodic event-folder manager for the Silverdome Kibble Defense System"
+requires-python = ">=3.11"
+# D-02 FALLBACK (Plan 01-01 Task 2): the planned hard file dependency
+# `MonitorApp @ file:///C:/AnimalDetectorRoot/MonitorAppweb` was REMOVED —
+# pip resolves it by installing MonitorAppweb NON-EDITABLE into site-packages
+# (verified: MonitorApp.__file__ pointed at site-packages, failing the plan's
+# editable-install check). The canonical install is therefore the documented
+# two-step, from this directory:
+#   python -m venv .venv
+#   .venv/Scripts/python.exe -m pip install -e C:/AnimalDetectorRoot/MonitorAppweb
+#   .venv/Scripts/python.exe -m pip install -e ".[dev]"
+# The first step makes MonitorApp resolve to the SOURCE TREE (editable), which
+# is what D-02 requires; the compactor imports MonitorApp.grouping through it.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+compactor = "compactor.cli:main"
+
+[tool.setuptools]
+packages = ["compactor"]
