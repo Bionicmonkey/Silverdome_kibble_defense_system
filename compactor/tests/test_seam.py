@@ -9,7 +9,7 @@ compactor's scan must produce clusters IDENTICAL to MonitorAppweb's own
 grouper on synthetic data.
 
 GROUP-02: the event gap is imported (EVENT_GAP_SECONDS), never hardcoded —
-no literal "120" in scanner.py / cull.py / grouping.py.
+no literal "120" in scanner.py / cull.py / grouping.py / pipeline.py.
 
 GROUP-03: label normalization is reused via the enumeration choke point.
 
@@ -123,8 +123,8 @@ class TestGapConstantPurity:
     """GROUP-02: the event gap is imported, never hardcoded."""
 
     def test_no_literal_gap_in_compactor(self):
-        """scanner.py, cull.py, grouping.py contain no literal '120'."""
-        for name in ("scanner.py", "cull.py", "grouping.py"):
+        """scanner.py, cull.py, grouping.py, pipeline.py contain no literal '120'."""
+        for name in ("scanner.py", "cull.py", "grouping.py", "pipeline.py"):
             source = (PROJECT_ROOT / "compactor" / name).read_text(encoding="utf-8")
             assert "120" not in source, (
                 f"compactor/{name} contains literal '120' — the gap must be "
