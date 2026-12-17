@@ -148,6 +148,10 @@ def load_config(path: Path) -> CompactorConfig:
         raise ConfigError(f"config file not found: {path}")
     except json.JSONDecodeError as exc:
         raise ConfigError(f"config file is not valid JSON: {path}: {exc}")
+    except UnicodeDecodeError as exc:
+        # Hardening (Plan 01-03 Task 4): a binary/non-UTF8 config file must
+        # fail as a clean ConfigError, never a raw traceback.
+        raise ConfigError(f"config file is not valid UTF-8 text: {path}: {exc}")
     except OSError as exc:
         raise ConfigError(f"config file could not be read: {path}: {exc}")
     if not isinstance(raw, dict):

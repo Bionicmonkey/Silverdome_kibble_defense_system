@@ -1,8 +1,14 @@
 """Command-line interface for the compactor (argparse, stdlib).
 
-Exit codes: 0 success; 1 config error (ConfigError caught — message to
-stderr, no traceback). Phase 1 is DRY-RUN ONLY (SAFE-01): no --apply flag
-and no deletion code exists anywhere in the package.
+Exit codes (Plan 01-03 Task 4 error contract — no Python traceback ever
+reaches the user for an expected failure):
+  0  success (per-event errors are reported in the report's Errors section,
+     not via exit code — a run with errors still completed)
+  1  config/usage error (ConfigError or argparse usage error — clean
+     "compactor:"-prefixed stderr message)
+  2  unexpected error (bug signal — "compactor: unexpected error: <type>: <msg>")
+Phase 1 is DRY-RUN ONLY (SAFE-01): no --apply flag and no deletion code
+exists anywhere in the package.
 
 Pipeline (Task 4): load config -> --events-dir override -> scan_events
 (MonitorAppweb's enumerator+grouper via the seam) -> select_kept (pure
@@ -33,9 +39,21 @@ from compactor.scanner import scan_events
 logger = logging.getLogger(__name__)
 
 
+class _CleanArgumentParser(argparse.ArgumentParser):
+    """ArgumentParser with the plan's exit-code contract: usage errors exit 1
+    (not argparse's default 2) with a clean "compactor:"-prefixed message —
+    the contract is 0 success / 1 config-usage / 2 unexpected (Plan 01-03
+    Task 4). No traceback, no bare usage dump."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"compactor: usage error: {message}", file=sys.stderr)
+        raise SystemExit(1)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Argparse skeleton (CONF-01: --events-dir overrides the config file)."""
-    parser = argparse.ArgumentParser(
+    parser = _CleanArgumentParser(
         prog="compactor",
         description=(
             "Periodic event-folder manager for the Silverdome Kibble Defense "
@@ -74,12 +92,17 @@ def main(argv=None) -> int:
     try:
         cfg = load_config(args.config)
     except ConfigError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        # Expected failure — clean message, exit 1, NEVER a traceback.
+        print(f"compactor: config error: {exc}", file=sys.stderr)
         return 1
 
     if args.events_dir is not None:
         # CONF-01: the CLI override wins over the config file value.
-        cfg.events_dir = validate_events_dir(str(args.events_dir))
+        try:
+            cfg.events_dir = validate_events_dir(str(args.events_dir))
+        except ConfigError as exc:
+            print(f"compactor: config error: {exc}", file=sys.stderr)
+            return 1
 
     logger.debug("resolved config: %r", cfg)
 
@@ -87,7 +110,15 @@ def main(argv=None) -> int:
     run_time = datetime.now()
 
     # MonitorAppweb's enumerator + grouper via the seam — zero reimplementation.
-    events = scan_events(cfg, run_time)
+    try:
+        events = scan_events(cfg, run_time)
+    except Exception as exc:
+        # Unexpected failure — bug signal (exit 2), never a raw traceback.
+        print(
+            f"compactor: unexpected error: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+        return 2
 
     # Per-event error isolation (SAFE-02): one bad event never aborts the run —
     # it lands in the Errors section and the run continues.
