@@ -25,10 +25,16 @@ single import site).
 import base64
 import logging
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List
 
-from compactor.config import CompactorConfig, effective_settling_threshold
+from compactor import audit
+from compactor.config import (
+    CompactorConfig,
+    effective_settling_threshold,
+    resolve_audit_log,
+)
 from compactor.cull import apply_gap_cap, guarded_kept, select_kept
 from compactor.grouping import EVENT_GAP_SECONDS
 from compactor.identify import identify_event, load_prompt_text
@@ -75,6 +81,25 @@ def marked_name(original_stem: str, species: str, name: str) -> str:
     """
     prefix = original_stem.split(" ", 1)[0]  # YYYYMMDD_HH_MM_SS
     return f"{prefix} {species} ({name}).jpg"
+
+
+def _audit_entry(ev, action: str, src, dst, name: str) -> dict:
+    """One audit record (T-02-09): a flat dict, one JSON line per record.
+
+    Built AFTER the filesystem operation succeeds — a failed operation produces
+    no record. `dst` is None for a delete; `name` is the resolved name
+    component composed into the target filename ("" when none applies).
+    """
+    return {
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "event_date": ev.date_str,
+        "event_label": ev.animal,
+        "action": action,
+        "src": str(src),
+        "dst": str(dst) if dst is not None else None,
+        "name": name,
+        "outcome": "ok",
+    }
 
 
 def with_retry(fn, attempts: int = RETRY_ATTEMPTS, delay_s: float = RETRY_DELAY_S):
@@ -179,6 +204,9 @@ def _apply_one_event(ev, cfg: CompactorConfig) -> EventRow:
         stem = Path(member["name"]).stem
         target = events_dir / marked_name(stem, ev.animal, name)
         with_retry(lambda s=src, t=target: s.replace(t))
+        # T-02-09: the record is appended AFTER the operation succeeds — a
+        # failed rename produces no record (with_retry re-raises on exhaustion).
+        audit.record(_audit_entry(ev, "rename", src, target, name))
         renamed += 1
 
     # Step 4: DELETE CULLED files (Path.unlink). Rename-before-delete: the kept
@@ -190,6 +218,8 @@ def _apply_one_event(ev, cfg: CompactorConfig) -> EventRow:
         member = ev.members[idx]
         src = events_dir / member["name"]
         with_retry(lambda s=src: s.unlink())
+        # T-02-09: appended AFTER the delete succeeds; dst is null for a delete.
+        audit.record(_audit_entry(ev, "delete", src, None, name))
         culled += 1
 
     return EventRow(
@@ -211,7 +241,11 @@ def apply_events(events, cfg: CompactorConfig, run_time) -> RunReport:
     Iterates events in the scanner's stable order, wrapping each in its own
     try/except so one bad event lands in the report's Errors section and the run
     continues (SAFE-02). Only settled + uncompacted events are mutated.
+
+    The audit log (T-02-09) is configured ONCE per run from the config: every
+    successful rename and delete appends one JSONL record through audit.record.
     """
+    audit.configure(resolve_audit_log(cfg))
     rows: List[EventRow] = []
     errors: List[str] = []
     for ev in events:

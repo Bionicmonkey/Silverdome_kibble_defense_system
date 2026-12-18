@@ -11,6 +11,7 @@
   "prompt_file": "identify_prompt.txt",
   "probe_margin": 3,
   "identify_retries": 3,
+  "audit_log": "audit.jsonl",
   "ollama": {
     "endpoint": "http://192.168.1.186:11434",
     "model": "qwencritter25",
