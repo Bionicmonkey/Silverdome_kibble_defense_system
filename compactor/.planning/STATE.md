@@ -1,17 +1,18 @@
 ---
 gsd_state_version: "1.0"
+milestone: v1.0
 status: Awaiting next milestone
 stopped_at: Phase 03 complete — all phases complete
-last_updated: "2026-12-18T17:41:44.828Z"
+last_updated: "2026-12-18T19:12:13.610Z"
 last_activity: 2026-12-18
-last_activity_desc: Milestone v1.0 completed and archived
+last_activity_desc: Completed quick task 261218-iqo (deploy scripts)
+current_phase: 03
 progress:
   total_phases: 3
   completed_phases: 3
   total_plans: 8
   completed_plans: 8
   percent: 100
-current_phase: 03
 ---
 
 # Project State
@@ -28,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-18)
 Phase: Milestone v1.0 complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-12-18 — Milestone v1.0 completed and archived
+Last activity: 2026-12-18 — Completed quick task 261218-iqo: Add deploy-to-e.bat (robocopy deploy of the compactor to E:/compactor, bundling MonitorAppweb source) and run-compactor.sh (Ubuntu launcher for ~/Downloads/AnimalDetector/Compactor with sibling Events folder)
 
 ## Performance Metrics
 
@@ -97,6 +98,12 @@ None yet.
 
 - [Phase 3] Rename-target collisions (F1): 239 files lost when duplicate datetime prefixes (opossum/opossum_consensus pairs) normalize to the same rename target. Data property, not an invariant failure — a fix changes the IDENT-04 rename-format contract. Needs a Phase 3+ decision.
 - [Phase 3] Batcher endpoint hardcoded to 127.0.0.1:11434 — prompt iteration cannot target the compactor's configured LAN ollama (192.168.1.186) without a code change; documented in README as a known wart (D-04).
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 261218-iqo | Add deploy-to-e.bat (robocopy deploy of the compactor to E:/compactor, bundling MonitorAppweb source) and run-compactor.sh (Ubuntu launcher for ~/Downloads/AnimalDetector/Compactor with sibling Events folder) | 2026-12-18 | 55c9d04 | [261218-iqo-add-deploy-to-e-bat-robocopy-deploy-of-t](./quick/261218-iqo-add-deploy-to-e-bat-robocopy-deploy-of-t/) |
 
 ## Deferred Items
 
