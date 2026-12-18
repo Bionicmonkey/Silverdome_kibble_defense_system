@@ -92,8 +92,9 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Research] Open questions need user decisions before/during planning: live events directory (E:\events vs C:\altcode\AnimalDetector\events), Ollama endpoint (localhost vs 192.168.1.186:11434), named-event grouping semantics, cull idempotency policy, quarantine default, probe selection, MonitorAppweb import mechanism, target cadence. See .planning/research/SUMMARY.md.
-- [Phase 2] The atomic event pipeline must guarantee per-event atomicity: if the LLM call fails mid-event, the event must remain unmarked and untouched (retry on next run), never left culled-but-unmarked. Planning should decide the failure semantics (e.g., identify-before-cull ordering within the pass, or rollback on rename failure).
+- [Phase 3] WEB-COMPAT: MonitorAppweb must display `<species> (<name>)` alongside `<species>` — the renamed format is now on disk (2,528 marked files); the web app's label parse needs a display-layer split on `(`.
+- [Phase 3] Rename-target collisions (F1): 239 files lost when duplicate datetime prefixes (opossum/opossum_consensus pairs) normalize to the same rename target. Data property, not an invariant failure — a fix changes the IDENT-04 rename-format contract. Needs a Phase 3+ decision.
+- [Phase 3] MVP-mode discrepancy: ROADMAP says `Mode: mvp` but the goal is not user-story formatted (inert; same as Phase 1). Run `/gsd-mvp-phase 3` if MVP-mode UAT framing is wanted.
 
 ## Deferred Items
 
