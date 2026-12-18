@@ -179,3 +179,108 @@ class TestSpeciesApiField:
             shutil.rmtree(td, ignore_errors=True)
         except Exception:
             pass
+
+
+class TestGroupingInvariant:
+    """D-09 grouping invariant: species never leaks into grouping.
+
+    Phase 2 D-09 (locked): named events are their own timeline clusters;
+    grouping chains on strict full-label equality; NEVER strip the parenthetical
+    in grouping. This test encodes that invariant — cat (Alpha) and cat (Beta)
+    must never merge, even on the same date within the gap.
+    """
+
+    def test_named_events_never_merge(self, client, monkeypatch):
+        """cat (Alpha) and cat (Beta) produce two separate clusters (D-09)."""
+        # Create synthetic directory with two named cat events 60s apart
+        td = tempfile.mkdtemp(prefix="monitorapp_events_invariant_")
+        jpeg_data = b"\xff\xd8\xff\xe0" + b"\x00" * 100
+
+        event_names = [
+            "20261213_10_00_00 cat (Alpha).jpg",  # named cat Alpha
+            "20261213_10_01_00 cat (Beta).jpg",   # named cat Beta, 60s later
+            "20261213_10_02_00 cat.jpg",          # legacy cat, 60s later
+        ]
+
+        for n in event_names:
+            (Path(td) / n).write_bytes(jpeg_data)
+
+        from MonitorApp import config as cfg
+        monkeypatch.setattr(cfg, "EVENTS_DIR", td)
+
+        resp = client.get("/api/events")
+        data = resp.get_json()
+        clusters = [e for e in data if "event_count" in e]
+
+        # D-09: strict full-label equality means three separate clusters
+        assert len(clusters) == 3, f"Expected 3 clusters (Alpha, Beta, legacy cat), got {len(clusters)}"
+
+        alpha = [c for c in clusters if c["animal"] == "cat (Alpha)"]
+        beta = [c for c in clusters if c["animal"] == "cat (Beta)"]
+        legacy = [c for c in clusters if c["animal"] == "cat"]
+
+        assert len(alpha) == 1, "cat (Alpha) must be its own cluster"
+        assert len(beta) == 1, "cat (Beta) must be its own cluster"
+        assert len(legacy) == 1, "legacy cat must be its own cluster"
+
+        # Cleanup
+        try:
+            import shutil
+            shutil.rmtree(td, ignore_errors=True)
+        except Exception:
+            pass
+
+
+class TestMarkerSurvival:
+    """D-11 marker survival: (UnNamed) and (No Name) stay distinct.
+
+    Phase 2 D-11 (locked): (UnNamed) marks a CAT whose identification failed;
+    (No Name) marks a species that was never named (opossum and other non-cat
+    events). The two strings stay distinct in filenames and docs.
+    """
+
+    def test_marker_labels_preserved(self, client, monkeypatch):
+        """(UnNamed) and (No Name) markers survive normalization (D-11)."""
+        # Create synthetic directory with marker events
+        td = tempfile.mkdtemp(prefix="monitorapp_events_markers_")
+        jpeg_data = b"\xff\xd8\xff\xe0" + b"\x00" * 100
+
+        event_names = [
+            "20261214_09_00_00 cat (UnNamed).jpg",      # cat failed identification
+            "20261214_09_01_00 opossum (No Name).jpg",  # species never named
+        ]
+
+        for n in event_names:
+            (Path(td) / n).write_bytes(jpeg_data)
+
+        from MonitorApp import config as cfg
+        monkeypatch.setattr(cfg, "EVENTS_DIR", td)
+
+        resp = client.get("/api/events")
+        data = resp.get_json()
+        clusters = [e for e in data if "event_count" in e]
+
+        # Find the two marker clusters
+        unnamed = [c for c in clusters if c["animal"] == "cat (UnNamed)"]
+        no_name = [c for c in clusters if c["animal"] == "opossum (No Name)"]
+
+        assert len(unnamed) == 1, "cat (UnNamed) cluster must exist"
+        assert len(no_name) == 1, "opossum (No Name) cluster must exist"
+
+        # D-11: markers survive normalize_animal_label (parentheses preserved)
+        assert unnamed[0]["animal"] == "cat (UnNamed)", "Marker must be byte-identical"
+        assert no_name[0]["animal"] == "opossum (No Name)", "Marker must be byte-identical"
+
+        # Species extraction works on markers
+        assert unnamed[0]["species"] == "cat", "UnNamed marker species = cat"
+        assert no_name[0]["species"] == "opossum", "No Name marker species = opossum"
+
+        # D-11: the two markers are not conflated
+        assert unnamed[0]["animal"] != no_name[0]["animal"], "Markers must stay distinct"
+
+        # Cleanup
+        try:
+            import shutil
+            shutil.rmtree(td, ignore_errors=True)
+        except Exception:
+            pass

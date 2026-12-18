@@ -280,8 +280,8 @@
                     // Find the most recent animal event (not arm action)
                     const lastAnimal = events.find(e => e.type !== 'arm');
                     if (lastAnimal) {
-                        const icon = getAnimalIcon(lastAnimal.animal);
-                        const isOpossum = /opossum/.test((lastAnimal.animal || '').toLowerCase());
+                        const icon = getAnimalIcon(lastAnimal.species || lastAnimal.animal);
+                        const isOpossum = /opossum/.test((lastAnimal.species || lastAnimal.animal || '').toLowerCase());
                         const iconHtml = isOpossum
                             ? '<img src="/opossum-icon.jpg" alt="opossum" style="width:16px;height:16px;vertical-align:middle;margin-right:2px">'
                             : icon;
