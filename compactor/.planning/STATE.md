@@ -22,7 +22,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-17)
 
 **Core value:** The compactor must think about event ranges exactly the way MonitorAppweb does — same grouping algorithm, same 120s gap, same label normalization — so culling and renaming never fragment or corrupt the event clusters the user sees in the timeline.
-**Current focus:** Phase 02 — Atomic Event Pipeline
+**Current focus:** Phase 03 — Web Compatibility & Prompt Testing
 
 ## Current Position
 
