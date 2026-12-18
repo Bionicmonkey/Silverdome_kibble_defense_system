@@ -42,8 +42,8 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Prompt Testing (PROMPT-TEST)
 
-- [ ] **TEST-01**: The identification prompt is a standalone text file usable by both the compactor and the existing ollama-batcher/quickvalidator.
-- [ ] **TEST-02**: A way exists to run the identification prompt against a test set of event images (via quickvalidator/ollama-batcher) to validate it functions as desired.
+- [x] **TEST-01**: The identification prompt is a standalone text file usable by both the compactor and the existing ollama-batcher/quickvalidator.
+- [x] **TEST-02**: A way exists to run the identification prompt against a test set of event images (via quickvalidator/ollama-batcher) to validate it functions as desired.
 
 ### Operational Safety
 
@@ -109,8 +109,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | IDEM-03 | Phase 2 | Complete |
 | WEB-01 | Phase 3 | Complete |
 | WEB-02 | Phase 3 | Complete |
-| TEST-01 | Phase 3 | Pending |
-| TEST-02 | Phase 3 | Pending |
+| TEST-01 | Phase 3 | Complete |
+| TEST-02 | Phase 3 | Complete |
 | SAFE-01 | Phase 1 | Complete |
 | SAFE-02 | Phase 1 | Complete |
 | SAFE-04 | Phase 1 | Complete |
