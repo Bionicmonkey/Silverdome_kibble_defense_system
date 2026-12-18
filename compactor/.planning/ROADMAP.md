@@ -64,11 +64,11 @@ Decimal phases appear between their surrounding integers in numeric order.
   1. The user can view renamed events in the MonitorAppweb timeline with the full label (e.g. `CAT (WHISKERS)`), and legacy `<species>` events continue to display unchanged.
   2. Renamed events still render as single timeline clusters.
   3. The identification prompt is a standalone text file that the user can run against a test set of event images via quickvalidator/ollama-batcher and iterate on before naming goes live.
-**Plans**: 2 plans
+**Plans**: 1/2 plans executed
 **UI hint**: yes
 
 **Wave 1** *(plans are file-disjoint — safe to serialize in either order or run parallel)*
-- [ ] 03-01-PLAN.md — MonitorAppweb renamed-event display: species helper + /api/events `species` field + timeline/dashboard icon-highlight consumption (WEB-01, WEB-02)
+- [x] 03-01-PLAN.md — MonitorAppweb renamed-event display: species helper + /api/events `species` field + timeline/dashboard icon-highlight consumption (WEB-01, WEB-02)
 - [ ] 03-02-PLAN.md — Prompt-development workflow: D-05 return contract + smoke-verified ollama-batcher invocation + TEST-01 wiring map (TEST-01, TEST-02)
 
 ## Progress
@@ -80,4 +80,4 @@ Phases execute in numeric order: 1 → 2 → 3
 |-------|----------------|--------|-----------|
 | 1. Foundation & Grouping Seam | 3/3 | Complete    | 2026-12-17 |
 | 2. Atomic Event Pipeline | 3/3 | Complete    | 2026-12-17 |
-| 3. Web Compatibility & Prompt Testing | 0/2 | Planned | - |
+| 3. Web Compatibility & Prompt Testing | 1/2 | In Progress | - |

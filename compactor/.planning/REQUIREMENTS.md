@@ -37,8 +37,8 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Web-App Compatibility (WEB-COMPAT)
 
-- [ ] **WEB-01**: MonitorAppweb supports the renamed `<species> (<name>)` format alongside the existing `<species>` format (additive change; existing behavior preserved).
-- [ ] **WEB-02**: The web app's display renders the full label (e.g. `CAT (WHISKERS)`) for renamed events.
+- [x] **WEB-01**: MonitorAppweb supports the renamed `<species> (<name>)` format alongside the existing `<species>` format (additive change; existing behavior preserved).
+- [x] **WEB-02**: The web app's display renders the full label (e.g. `CAT (WHISKERS)`) for renamed events.
 
 ### Prompt Testing (PROMPT-TEST)
 
@@ -107,8 +107,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | IDEM-01 | Phase 2 | Complete |
 | IDEM-02 | Phase 2 | Complete |
 | IDEM-03 | Phase 2 | Complete |
-| WEB-01 | Phase 3 | Pending |
-| WEB-02 | Phase 3 | Pending |
+| WEB-01 | Phase 3 | Complete |
+| WEB-02 | Phase 3 | Complete |
 | TEST-01 | Phase 3 | Pending |
 | TEST-02 | Phase 3 | Pending |
 | SAFE-01 | Phase 1 | Complete |
