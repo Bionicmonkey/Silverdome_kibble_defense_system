@@ -24,6 +24,10 @@ from MonitorApp.grouping import (  # noqa: F401
     group_events,
     _make_cluster,
 )
+# Species derivation: pure helper, server-side source of truth (D-02).
+# Additive field on /api/events cluster entries; grouping and display identity
+# remain the full label (D-01, Phase 2 D-09).
+from MonitorApp.species import extract_species
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -304,6 +308,7 @@ def api_events():
             "start_ts": c["start_ts"],
             "end_ts": c["end_ts"],
             "animal": c["animal"],
+            "species": extract_species(c["animal"]),
             "event_count": c["event_count"],
             "last_modified": c["last_modified"],
             "_dt": datetime.fromisoformat(c["last_modified"]),
