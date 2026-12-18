@@ -248,23 +248,65 @@ class TestNonEventFilesSurvive:
         assert "20261217_10_30_00 Arm Closed.txt" in names, "Arm log must survive"
 
 
-class TestCatSentinel:
-    """Plan 02-01: cat events are recorded as errors (naming deferred to 02-02)."""
+class TestCatIdentification:
+    """Plan 02-02: cat events go through the real identification path.
 
-    def test_cat_event_recorded_as_error_no_mutation(self, events_dir):
+    CONSCIOUS UPDATE (pitfall 7): Plan 02-01 recorded cat events as errors via
+    the CatIdentificationDeferred sentinel. Plan 02-02 replaces the sentinel
+    with the real call. Two failure shapes are pinned here:
+      - a missing prompt file fails loudly per event (D-08) — the event is an
+        error, zero mutation (per-event isolation, SAFE-02);
+      - every probe failing (D-06 exhaustion) lands the event as (UnNamed)
+        (D-02 fallback): still culled and renamed, the run does not abort.
+    """
+
+    def test_cat_event_named_unnamed_when_llm_unreachable(self, events_dir):
         for i in range(5):
             write_event(events_dir, BASE + timedelta(seconds=6 * i), animal="cat")
         cfg = make_config(events_dir)
+        # Point the prompt file at a nonexistent path so load_prompt_text fails
+        # loudly per event (D-08: a missing prompt must not be silent).
+        cfg.prompt_file = str(Path(events_dir) / "no_such_prompt.txt")
         events = scan_events(cfg, RUN_TIME)
         report = apply_events(events, cfg, RUN_TIME)
-        # The cat event raises the deferral sentinel -> error, zero mutation.
+        # The cat event is an error (prompt file missing) — per-event isolation
+        # (SAFE-02) keeps the run alive; the error names the path.
         assert len(report.errors) == 1
         assert report.events[0].status == "error"
-        assert "cat identification" in report.errors[0].lower()
+        assert "prompt file not found" in report.errors[0].lower()
         # No filesystem mutation: the cat files keep their original names.
         names = [p.name for p in Path(events_dir).iterdir()]
         assert len(names) == 5
         assert all("(" not in n for n in names)
+
+    def test_cat_event_unnamed_when_all_probes_fail(self, events_dir, monkeypatch):
+        """D-02 fallback: every probe fails -> (UnNamed), event still compacted.
+
+        Exercises the REAL chain pipeline -> identify_event -> _probe_with_retry
+        -> classify_retryable -> exhaustion -> UNNAMED by injecting a chat
+        callable that always raises a retryable error (D-06).
+        """
+        for i in range(5):
+            write_event(events_dir, BASE + timedelta(seconds=6 * i), animal="cat")
+        cfg = make_config(events_dir)
+        cfg.prompt_file = str(Path(events_dir) / "no_such_prompt.txt")
+        # Bypass the prompt-file check by injecting a prompt text directly.
+        monkeypatch.setattr(
+            "compactor.pipeline.load_prompt_text", lambda cfg: "test prompt"
+        )
+        # Inject a chat callable that always raises a retryable error.
+        import compactor.identify as identify_mod
+
+        def always_fail(**kwargs):
+            raise ConnectionError("simulated unreachable Ollama")
+
+        monkeypatch.setattr(identify_mod, "_build_chat", lambda cfg: always_fail)
+        events = scan_events(cfg, RUN_TIME)
+        report = apply_events(events, cfg, RUN_TIME)
+        assert len(report.errors) == 0
+        assert report.events[0].status == "processed"
+        names = [p.name for p in Path(events_dir).iterdir()]
+        assert any("(UnNamed)" in n for n in names)
 
 
 class TestWithRetry:

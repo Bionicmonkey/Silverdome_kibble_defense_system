@@ -1,11 +1,13 @@
-"""The atomic per-event pass orchestrator (Phase 02, Plan 02-01).
+"""The atomic per-event pass orchestrator (Phase 02, Plans 02-01/02-02).
 
 This module is the phase's architectural core. For each SETTLED + UNCOMPACTED
 event it performs, in this exact order and no other (D-01):
 
   1. RESOLVE NAME — zero filesystem mutation. Non-cat species get the fixed
-     marker string "No Name" and make no LLM call; cat labels are deferred to
-     Plan 02-02 (this plan raises a sentinel the per-event isolation catches).
+     marker string "No Name" and make no LLM call; cat labels go through
+     identify.identify_event (Plan 02-02: probe selection -> N Ollama calls ->
+     majority vote -> sanitize_name). A failed identification is visibly
+     "UnNamed" (D-11), never a fabricated name.
   2. COMPUTE THE KEEP-SET purely — select_kept -> apply_gap_cap -> guarded_kept.
   3. RENAME ALL KEPT files to the marked format (Path.replace, chronological).
   4. DELETE CULLED files (Path.unlink).
@@ -20,6 +22,7 @@ goes through compactor.grouping / compactor.cull (test_seam.py enforces the
 single import site).
 """
 
+import base64
 import logging
 import time
 from pathlib import Path
@@ -28,6 +31,8 @@ from typing import List
 from compactor.config import CompactorConfig, effective_settling_threshold
 from compactor.cull import apply_gap_cap, guarded_kept, select_kept
 from compactor.grouping import EVENT_GAP_SECONDS
+from compactor.identify import identify_event, load_prompt_text
+from compactor.naming import sanitize_name
 from compactor.report import EventRow, RunReport, format_cull_curve_summary
 
 logger = logging.getLogger(__name__)
@@ -40,15 +45,6 @@ RETRY_DELAY_S = 0.25
 # D-11: (No Name) = a species never named (opossum / "bad animals"); it stays
 # DISTINCT from (UnNamed) = a cat that failed identification (Plan 02-02).
 NO_NAME = "No Name"
-
-
-class CatIdentificationDeferred(NotImplementedError):
-    """Sentinel raised by the cat branch in Plan 02-01.
-
-    Plan 02-02 replaces it with the real Ollama identification call. It subclasses
-    NotImplementedError so the per-event isolation (which catches Exception)
-    records a cat event as an error rather than silently skipping it.
-    """
 
 
 def is_uncompacted(ev) -> bool:
@@ -103,17 +99,38 @@ def with_retry(fn, attempts: int = RETRY_ATTEMPTS, delay_s: float = RETRY_DELAY_
     raise last
 
 
-def _resolve_name(ev) -> str:
+def _encode_event_images(ev, cfg: CompactorConfig) -> List[str]:
+    """Base64-encode the event's member images, in chronological order.
+
+    The images leave the host ONLY for the configured Ollama endpoint (the
+    plan's privacy prohibition: no silent cloud fallback, no telemetry, no
+    second HTTP stack). File reads use the bounded retry (C9 / D-03) — the
+    detector may still be writing a file the settling filter let through.
+    """
+    events_dir = Path(cfg.events_dir)
+    encoded: List[str] = []
+    for member in ev.members:
+        src = events_dir / member["name"]
+        data = with_retry(lambda s=src: s.read_bytes())
+        encoded.append(base64.b64encode(data).decode("ascii"))
+    return encoded
+
+
+def _resolve_name(ev, cfg: CompactorConfig) -> str:
     """Step 1 of the pass: resolve the event's name with ZERO filesystem mutation.
 
     Non-cat labels get the fixed marker string "No Name" (D-11) and make no LLM
-    call. Cat labels are deferred to Plan 02-02; here the cat branch raises a
-    sentinel the per-event isolation catches.
+    call. Cat labels go through identify.identify_event (Plan 02-02): probe
+    selection -> N Ollama calls -> majority vote. The name that comes back is
+    sanitized by naming.sanitize_name before it is composed into the marked
+    filename (IDENT-05 / T-02-04). A failed identification is visibly
+    "UnNamed" (D-02/D-11), never a fabricated name.
     """
     if is_cat(ev):
-        raise CatIdentificationDeferred(
-            "cat identification is deferred to Plan 02-02 (LLM naming not wired)"
-        )
+        prompt_text = load_prompt_text(cfg)
+        images_b64 = _encode_event_images(ev, cfg)
+        raw_name = identify_event(images_b64, cfg, prompt_text)
+        return sanitize_name(raw_name)
     return NO_NAME
 
 
@@ -141,7 +158,7 @@ def _apply_one_event(ev, cfg: CompactorConfig) -> EventRow:
         return _skipped_row(ev)
 
     # Step 1: RESOLVE NAME (zero filesystem mutation — D-01).
-    name = _resolve_name(ev)
+    name = _resolve_name(ev, cfg)
 
     # Step 2: COMPUTE THE KEEP-SET purely (curve -> gap cap -> guards). The gap
     # is the IMPORTED EVENT_GAP_SECONDS — never a literal (GROUP-02).

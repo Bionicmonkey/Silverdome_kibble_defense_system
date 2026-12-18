@@ -18,7 +18,11 @@ requires-python = ">=3.11"
 #   .venv/Scripts/python.exe -m pip install -e ".[dev]"
 # The first step makes MonitorApp resolve to the SOURCE TREE (editable), which
 # is what D-02 requires; the compactor imports MonitorApp.grouping through it.
-dependencies = []
+# Phase 2 (Plan 02-02): the `ollama` client is the phase's only external-service
+# dependency (D-07 pin >=0.6,<0.7; legitimacy gate passed 2026-12-17 — official
+# client, MIT, github.com/ollama/ollama-python). It brings httpx + pydantic
+# transitively; no second HTTP stack is declared (CLAUDE.md "no requests").
+dependencies = ["ollama>=0.6,<0.7"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]

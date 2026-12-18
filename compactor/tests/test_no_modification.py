@@ -164,18 +164,25 @@ class TestZeroModification:
 
 
 class TestApplyMutation:
-    """Phase 2 (Plan 02-01): the --apply write path mutates as projected.
+    """Phase 2 (Plans 02-01/02-02): the --apply write path mutates as projected.
 
     Added deliberately when Phase 2 introduced the destructive pass — the two
     dry-run tests in TestZeroModification above are UNCHANGED (SAFE-01 lock
     intact). This burst's events all sit within the keep-all tier, so nothing
     is culled here; culling is proven in test_pipeline.py's 48-image burst.
+
+    CONSCIOUS UPDATE (pitfall 7, Plan 02-02): the cat event is no longer a
+    deferred sentinel — it goes through the real identification path. In this
+    subprocess test the config's prompt_file resolves (relative to the config
+    file's directory) to a MISSING file, so the cat event fails loudly per
+    event (D-08) and its files are NOT mutated. The named-cat happy path is
+    proven in test_apply_cli.py against a fake Ollama server.
     """
 
     def test_cli_apply_mutates_as_projected(self, burst_setup):
         """--apply renames kept files to the marked format and leaves the
-        non-event files untouched; the cat event is an error (naming deferred
-        to Plan 02-02) so its files are NOT mutated."""
+        non-event files untouched; the cat event errors (missing prompt file,
+        D-08) so its files are NOT mutated."""
         td, cfg_path = burst_setup
         before_names = set(_snapshot(td))
 
@@ -209,7 +216,9 @@ class TestApplyMutation:
         assert not any(n.endswith(" opossum.jpg") for n in after_names)
         assert not any(n.endswith(" dog.jpg") for n in after_names)
 
-        # The cat event is an error (cat naming deferred to Plan 02-02): its
-        # files are NOT mutated — they keep their original names.
+        # The cat event errors (missing prompt file, D-08 — Plan 02-02 wires
+        # the real identification path): its files are NOT mutated, they keep
+        # their original names, and the error names the missing prompt file.
         assert len([n for n in after_names if n.endswith(" cat.jpg")]) == 2
         assert not any("cat (No Name)" in n for n in after_names)
+        assert "prompt file not found" in proc.stdout.lower()
