@@ -13,7 +13,7 @@ The Compactor is a periodic CLI batch transformer for the Silverdome Kibble Defe
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Foundation & Grouping Seam** - Grouping adapter, config, safety scaffolding (dry-run, settling filter, end-of-run report); no destructive action yet (completed 2026-12-17)
-- [ ] **Phase 2: Atomic Event Pipeline** - The unified identify → name → cull → rename single-pass operation per event
+- [x] **Phase 2: Atomic Event Pipeline** - The unified identify → name → cull → rename single-pass operation per event (completed 2026-12-17)
 - [ ] **Phase 3: Web Compatibility & Prompt Testing** - MonitorAppweb display support and prompt-testing workflow
 
 ## Phase Details
@@ -45,15 +45,15 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. After an apply run, every uncompacted event has been compacted and renamed in a single atomic pass — the parentheses marker is written as part of that pass, so there is never an interim window where an event is culled but not yet marked.
   4. All images in a compacted event are renamed to `<datetime> <species> (<name>).jpg`, with the datetime prefix preserved byte-for-byte; kept-image gaps never exceed 120s (verified by the web app's own grouping logic).
   5. The compactor never touches events whose filenames already contain a parenthetical marker, never deletes boundary images or an event's only image, and LLM-returned names are sanitized for Windows filename legality.
-**Plans**: 1/3 plans executed
+**Plans**: 3/3 plans complete
 **Wave 1**
 - [x] 02-01-PLAN.md — The atomic per-event pass: cull curve + gap cap + CULL-05 guards, rename-before-delete ordering, filename-as-state idempotency (CULL-01..05, IDEM-01..03)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 02-02-PLAN.md — Cat identification & naming: Ollama wrapper, probe selection, majority vote, name sanitization (IDENT-01..05)
+- [x] 02-02-PLAN.md — Cat identification & naming: Ollama wrapper, probe selection, majority vote, name sanitization (IDENT-01..05)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 02-03-PLAN.md — Real-data validation gate: audit log, dry-run parity gate, destructive apply run, regression lock (all 13)
+- [x] 02-03-PLAN.md — Real-data validation gate: audit log, dry-run parity gate, destructive apply run, regression lock (all 13)
 
 ### Phase 3: Web Compatibility & Prompt Testing
 **Goal**: MonitorAppweb displays renamed events correctly alongside the legacy format, and the user can validate the identification prompt against a labeled test set before naming goes live.
@@ -75,5 +75,5 @@ Phases execute in numeric order: 1 → 2 → 3
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation & Grouping Seam | 3/3 | Complete    | 2026-12-17 |
-| 2. Atomic Event Pipeline | 1/3 | In Progress | - |
+| 2. Atomic Event Pipeline | 3/3 | Complete    | 2026-12-17 |
 | 3. Web Compatibility & Prompt Testing | 0/TBD | Not started | - |
