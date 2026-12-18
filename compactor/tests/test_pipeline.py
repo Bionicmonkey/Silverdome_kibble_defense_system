@@ -81,6 +81,11 @@ def make_config(events_dir):
         ollama_timeout_seconds=120,
         ollama_keep_alive="5m",
         ollama_num_ctx=None,
+        # Hermetic audit log (Plan 02-03): config_path is None here, so a
+        # RELATIVE audit_log would fall back to the cwd and pollute the
+        # developer's durable audit log with test records. Pin it to an
+        # absolute path OUTSIDE the events dir (the plan's safety prohibition).
+        audit_log=str(Path(events_dir).parent / "audit.jsonl"),
     )
 
 
