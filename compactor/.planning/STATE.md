@@ -3,7 +3,7 @@ gsd_state_version: "1.0"
 milestone: v1.0
 status: Awaiting next milestone
 stopped_at: Phase 03 complete — all phases complete
-last_updated: "2026-12-18T19:12:13.610Z"
+last_updated: "2026-12-18T19:15:12.179Z"
 last_activity: 2026-12-18
 last_activity_desc: Completed quick task 261218-iqo (deploy scripts)
 current_phase: 03
@@ -104,6 +104,7 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 261218-iqo | Add deploy-to-e.bat (robocopy deploy of the compactor to E:/compactor, bundling MonitorAppweb source) and run-compactor.sh (Ubuntu launcher for ~/Downloads/AnimalDetector/Compactor with sibling Events folder) | 2026-12-18 | 55c9d04 | [261218-iqo-add-deploy-to-e-bat-robocopy-deploy-of-t](./quick/261218-iqo-add-deploy-to-e-bat-robocopy-deploy-of-t/) |
+| 2 | Pin LF endings for run-compactor.sh via compactor/.gitattributes (autocrlf CRLF landmine fix after quick task 261218-iqo) | 2026-12-18 | 9b08460 | — |
 
 ## Deferred Items
 
