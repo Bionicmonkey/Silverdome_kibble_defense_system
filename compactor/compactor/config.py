@@ -58,6 +58,10 @@ class CompactorConfig:
     prompt_file: str = "identify_prompt.txt"  # D-08: user-provided prompt path
     probe_margin: int = 3  # D-12: outlier-end exclusion margin for probes
     identify_retries: int = 3  # D-02: LLM identify retry count
+    # Plan 02-03 (T-02-09): the audit log for destructive operations. A
+    # RELATIVE audit_log resolves against the config file's parent directory
+    # (resolve_audit_log), mirroring prompt_file — never the events dir.
+    audit_log: str = "audit.jsonl"
     # Set by load_config to the config file's path (02-02): a RELATIVE
     # prompt_file resolves against this file's parent directory, not the cwd,
     # so the CLI works from any directory. None for direct dataclass
@@ -149,6 +153,9 @@ def validate_config(cfg: CompactorConfig) -> None:
     _require_int(cfg.identify_retries, "identify_retries", minimum=0)
     if not isinstance(cfg.prompt_file, str) or not cfg.prompt_file.strip():
         raise ConfigError(f"prompt_file must be a non-empty string, got: {cfg.prompt_file!r}")
+    # --- audit log (Plan 02-03, T-02-09) ---
+    if not isinstance(cfg.audit_log, str) or not cfg.audit_log.strip():
+        raise ConfigError(f"audit_log must be a non-empty string, got: {cfg.audit_log!r}")
 
 
 def resolve_prompt_file(cfg: CompactorConfig) -> Path:
@@ -160,6 +167,24 @@ def resolve_prompt_file(cfg: CompactorConfig) -> Path:
     dataclass construction in tests), falls back to the cwd.
     """
     p = Path(cfg.prompt_file)
+    if p.is_absolute():
+        return p
+    if cfg.config_path:
+        return Path(cfg.config_path).parent / p
+    return Path.cwd() / p
+
+
+def resolve_audit_log(cfg: CompactorConfig) -> Path:
+    """Resolve cfg.audit_log to an absolute path (Plan 02-03, T-02-09).
+
+    Mirrors resolve_prompt_file: a RELATIVE audit_log resolves against the
+    PARENT DIRECTORY OF THE CONFIG FILE (cfg.config_path), not the cwd, so
+    the CLI works from any directory and the audit log never lands inside the
+    events dir (the plan's safety prohibition). An absolute audit_log is used
+    as-is. When config_path is unknown (direct dataclass construction in
+    tests), falls back to the cwd.
+    """
+    p = Path(cfg.audit_log)
     if p.is_absolute():
         return p
     if cfg.config_path:
@@ -223,6 +248,7 @@ def load_config(path: Path) -> CompactorConfig:
         prompt_file=raw.get("prompt_file", "identify_prompt.txt"),
         probe_margin=raw.get("probe_margin", 3),
         identify_retries=raw.get("identify_retries", 3),
+        audit_log=raw.get("audit_log", "audit.jsonl"),
         config_path=str(path),
     )
 
