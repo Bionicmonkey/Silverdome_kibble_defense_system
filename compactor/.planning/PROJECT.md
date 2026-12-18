@@ -2,7 +2,7 @@
 
 ## What This Is
 
-A companion application to the Silverdome Kibble Defense System that periodically manages the `events/` folder produced by `newdetector`. It culls redundant images from multi-image events using a distance-based keep-rate curve, and identifies individual cats by name via a local LLM (qwencritter25), renaming event images so the animal's name becomes part of the event series. It is run periodically (not continuously) to avoid conflicting with the detector that captures images and the web app that displays them.
+A companion application to the Silverdome Kibble Defense System that periodically manages the `events/` folder produced by `newdetector`. It culls redundant images from multi-image events using a distance-based keep-rate curve, and identifies individual cats by name via a local LLM (qwencritter25), renaming event images so the animal's name becomes part of the event series. It is run periodically (not continuously) to avoid conflicting with the detector that captures images and the web app that displays them. **Shipped v1.0 (2026-12-18):** all three phases complete — grouping seam, atomic identify→name→cull→rename pipeline (proven on 6,183 live images), and MonitorAppweb web compatibility + prompt-testing workflow.
 
 ## Core Value
 
@@ -16,13 +16,13 @@ The compactor must think about event ranges **exactly** the way MonitorAppweb do
 - ✓ **IDENTIFY**: Identify individual cats by name using the qwencritter25 LLM and a user-provided identification prompt; rename all images in a named event to `<datetime> <species> (<name>).jpg` (idempotency marker) — Phase 2 (IDENT-01..05; live proof: PUMPKIN 709 / FLUFFY 1391 / UnNamed 41)
 - ✓ **SHARE-GROUPING**: Reuse MonitorAppweb's event-grouping logic (120s chaining, same-date, normalized label) so the compactor and web app agree on what an event is — Phase 1 seam, verified Phase 2 (92 clusters, 0 fragmentation)
 - ✓ **IDEMPOTENCY**: Filename-as-state — renamed events (parentheses present) are never re-processed — Phase 2 (IDEM-01..03; second run is a complete no-op)
+- ✓ **WEB-COMPAT**: Update MonitorAppweb to support the renamed `<species> (<name>)` format alongside the existing `<species>` format — Phase 3 (additive `species` field on /api/events; timeline/dashboard icons + opossum-highlight resolve from species; full label render and grouping byte-identical; 13-test regression suite)
+- ✓ **PROMPT-TEST**: Provide a way to test the identification prompt against a set of event images (via quickvalidator / ollama-batcher) — Phase 3 (README prompt-development section; smoke-proven batcher invocation; identify_prompt.txt wired to both consumers via prompt_file config + inline --prompt)
 
 ### Active
 
-- [ ] **WEB-COMPAT**: Update MonitorAppweb to support the renamed `<species> (<name>)` format alongside the existing `<species>` format.
-- [ ] **PROMPT-TEST**: Provide a way to test the identification prompt against a set of event images (via quickvalidator / ollama-batcher).
-- [ ] **PERIODIC-RUN**: Run periodically (manual or scheduled), not continuously; handle the "compactor runs while detector is capturing" conflict as a later phase.
-- [ ] **RENAME-COLLISION** (emerged Phase 2): 239 files lost to rename-target collisions — pre-apply data contains 431 duplicate datetime prefixes (all `opossum`/`opossum_consensus` pairs); normalization collapses them to the same rename target and `Path.replace` silently overwrites. Data property + rename-format interaction, not an invariant failure. Fixing it would change the IDENT-04 rename-format contract — deferred to a Phase 3+ decision.
+- [ ] **PERIODIC-RUN**: Run periodically (manual or scheduled), not continuously; handle the "compactor runs while detector is capturing" conflict as a later phase. (v1.0 ships manual/Task-Scheduler-periodic operation; conflict handling remains a later-phase item → candidate for next milestone.)
+- [ ] **RENAME-COLLISION** (emerged Phase 2): 239 files lost to rename-target collisions — pre-apply data contains 431 duplicate datetime prefixes (all `opossum`/`opossum_consensus` pairs); normalization collapses them to the same rename target and `Path.replace` silently overwrites. Data property + rename-format interaction, not an invariant failure. Fixing it would change the IDENT-04 rename-format contract — deferred past v1.0; candidate for next milestone.
 
 ### Out of Scope
 
@@ -65,7 +65,10 @@ The compactor must think about event ranges **exactly** the way MonitorAppweb do
 | Filename-as-state idempotency (parentheses marker) | Compactor only acts on events with NO parentheses; after compacting, every event gets a marker — named cats `(name)`, others `(No Name)` — and is never touched again. No SQLite state store needed; the filename is the durable record. | ✓ Shipped Phase 2 (second run = complete no-op) |
 | Multi-probe naming (3 images, 2/3 majority) | 2/3 agreement → that name; inconsistent → `CAT (UnNamed)`. Either way the parentheses marker freezes the event. | ✓ Shipped Phase 2 (majority vote + D-02 fallback) |
 | Config-driven events dir + Ollama endpoint | Compactor takes `--events-dir` and Ollama host as config; Ollama defaults to the networked host (192.168.1.186:11434 per newdetector's system.json). | ✓ Shipped Phase 2 |
-| Manual Task Scheduler setup | User sets up the scheduled task manually; compactor ships a .bat/.ps1 to run, not auto-registration. | ○ Pending (Phase 3) |
+| Manual Task Scheduler setup | User sets up the scheduled task manually; compactor ships a .bat/.ps1 to run, not auto-registration. | ✓ Reflected in Out of Scope (user manual step) |
+| Additive `species` display field (D-01/D-02) | grouping.py untouched; `species` is a derived, per-request field consumed only in icon/highlight selectors — never a second stored identity, never concatenated into HTML | ✓ Shipped Phase 3 (WEB-01/WEB-02; 13-test D-03 regression suite) |
+| Batcher used as-is for prompt testing (D-04) | No harness code, no C# changes; the existing quickvalidator/ollama-batcher exe invoked verbatim | ✓ Shipped Phase 3 (TEST-02; smoke-proven: exit 0, PUMPKIN, 9.6s) |
+| Code-faithful prompt documentation (D-05/D-06) | Return contract cites actual pipeline source lines; identify_prompt.txt documented as-is, never rewritten | ✓ Shipped Phase 3 (README five-subsection prompt-development guide) |
 | Rename-target collisions deferred (F1) | 239 files lost when duplicate datetime prefixes (opossum/opossum_consensus pairs) normalize to the same rename target; `Path.replace` silently overwrites. Data property, not an invariant failure — fixing changes the IDENT-04 contract. | ○ Deferred to Phase 3+ |
 | Dry-run projection uses pure curve only | Dry-run reports the curve's projection; apply adds gap-cap + guards, so dry-run cull totals are ≥ apply's. Expected, documented in code review WR-01. | ✓ Documented Phase 2 |
 
@@ -87,4 +90,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-17 after Phase 2 (Atomic Event Pipeline)*
+*Last updated: 2026-12-18 after v1.0 milestone (MVP — all 3 phases shipped)*

@@ -1,42 +1,39 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 03
-current_phase_name: Web Compatibility & Prompt Testing
-status: verifying
-stopped_at: Phase 3 context gathered
-last_updated: "2026-12-18T04:39:49.170Z"
-last_activity: 2026-12-17
-last_activity_desc: Phase 03 execution started
+status: Awaiting next milestone
+stopped_at: Phase 03 complete — all phases complete
+last_updated: "2026-12-18T17:41:44.828Z"
+last_activity: 2026-12-18
+last_activity_desc: Milestone v1.0 completed and archived
 progress:
   total_phases: 3
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 8
   completed_plans: 8
-  percent: 67
+  percent: 100
+current_phase: 03
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-17)
+See: .planning/PROJECT.md (updated 2026-12-18)
 
 **Core value:** The compactor must think about event ranges exactly the way MonitorAppweb does — same grouping algorithm, same 120s gap, same label normalization — so culling and renaming never fragment or corrupt the event clusters the user sees in the timeline.
-**Current focus:** Phase 03 — Web Compatibility & Prompt Testing
+**Current focus:** Milestone 1 complete — all 3 phases done; ready for /gsd-complete-milestone
 
 ## Current Position
 
-Phase: 03 (Web Compatibility & Prompt Testing) — EXECUTING
-Plan: 2 of 2
-Status: Phase complete — ready for verification
-Last activity: 2026-12-17 — Phase 03 execution started
-
-Progress: [███████░░░] 67%
+Phase: Milestone v1.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-18 — Milestone v1.0 completed and archived
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 6
+- Total plans completed: 8
 - Average duration: -
 - Total execution time: -
 
@@ -46,6 +43,7 @@ Progress: [███████░░░] 67%
 |-------|-------|-------|----------|
 | 01 | 3 | - | - |
 | 02 | 3 | - | - |
+| 03 | 2 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -87,6 +85,9 @@ Recent decisions affecting current work:
 - [Phase 02]: The 239-file rename-target collision (opossum/opossum_consensus duplicate prefixes collapsing via Path.replace) is RECORDED, NOT FIXED — fixing it would change the IDENT-04 rename-format contract (Rule 4 / architectural); flagged for the roadmap
 - [Phase 02]: Regression lock fixture uses a 15s-cadence event for the 265-image case: at the real-data ~6s cadence the gap cap never fires, so a CULL-02 assertion would pass vacuously; the 15s cadence forces apply_gap_cap to fill spans, making the lock non-vacuous
 - [Phase 02]: Hermetic test configs: any test constructing CompactorConfig directly must pin audit_log to an absolute temp path — config_path=None falls back to cwd and would pollute the durable audit log (Rule 1 fix in test_pipeline.py/test_idempotency.py)
+- [Phase 03]: Additive `species` display field (D-01/D-02): grouping.py untouched; species is a derived per-request field consumed only in icon/highlight selectors — never a second stored identity, never concatenated into HTML; full-label render and grouping byte-identical (WEB-01/WEB-02)
+- [Phase 03]: Batcher used as-is for prompt testing (D-04): no harness code, no C# changes; existing quickvalidator/ollama-batcher exe invoked verbatim. Its endpoint is hardcoded to 127.0.0.1:11434 (Program.cs:279) — a separate surface from the compactor's configured 192.168.1.186 endpoint; prompt iteration exercises the LOCAL ollama
+- [Phase 03]: Code-faithful prompt docs (D-05/D-06): return contract cites actual pipeline source lines; identify_prompt.txt documented as-is, never rewritten; copy-only workflow for the source events folder
 
 ### Pending Todos
 
@@ -94,10 +95,8 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Phase 3] WEB-COMPAT: MonitorAppweb must display `<species> (<name>)` alongside `<species>` — the renamed format is now on disk (2,528 marked files); the web app's label parse needs a display-layer split on `(`.
 - [Phase 3] Rename-target collisions (F1): 239 files lost when duplicate datetime prefixes (opossum/opossum_consensus pairs) normalize to the same rename target. Data property, not an invariant failure — a fix changes the IDENT-04 rename-format contract. Needs a Phase 3+ decision.
-- [Phase 3] MVP-mode discrepancy: ROADMAP says `Mode: mvp` but the goal is not user-story formatted (inert; same as Phase 1). Run `/gsd-mvp-phase 3` if MVP-mode UAT framing is wanted.
-- [Phase 3] 03-01 executor halted: gsd-executor agent definition has isolation: worktree in frontmatter, conflicting with project use_worktrees=false. Harness created stale worktree (forked from origin/master 15397a5, 66 commits behind local master). Plan verification commands target absolute main-checkout paths unreachable from worktree. Executor correctly halted at blocking-human gate. Needs orchestrator decision: disable agent isolation (requires user permission) or re-scope plan.
+- [Phase 3] Batcher endpoint hardcoded to 127.0.0.1:11434 — prompt iteration cannot target the compactor's configured LAN ollama (192.168.1.186) without a code change; documented in README as a known wart (D-04).
 
 ## Deferred Items
 
@@ -105,12 +104,21 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| deferred_items | 01/deferred-items.md: test_app.py::TestDashboard::test_dashboard_rendered | acknowledged | 2026-12-18 | v1.0 |
+| deferred_items | 01/deferred-items.md: test_events.py::TestTimelineTemplate::test_timeline_has_detail_panel_element | acknowledged | 2026-12-18 | v1.0 |
+| deferred_items | 01/deferred-items.md: test_events.py::TestTimelineTemplate::test_timeline_has_show_event_detail_function | acknowledged | 2026-12-18 | v1.0 |
+| deferred_items | 01/deferred-items.md: test_events.py::TestTimelineAutoRefresh::test_timeline_has_scroll_preservation | acknowledged | 2026-12-18 | v1.0 |
+| deferred_items | 01/deferred-items.md: test_events.py::TestTimelineAutoRefresh::test_timeline_has_filter_state_preservation | acknowledged | 2026-12-18 | v1.0 |
 | Safety | SAFE-03 lock file for overlapping runs | Deferred to v2 | 2026-12-17 | 1 (roadmap revision) |
 
 ## Session Continuity
 
-Last session: 2026-12-18T03:14:19.325Z
-Stopped at: Phase 3 context gathered
+Last session: 2026-12-18T16:16:42Z
+Stopped at: Phase 03 complete — milestone 100% complete (3/3 phases, 8/8 plans); ready for /gsd-complete-milestone
 
 Environment note: user bumped local qwen4 context to 524288 (prior session exhausted at 79%); still local qwen4 only — no model switching, serialize subagents, expect ~10x cloud-model durations.
-Resume file: .planning/phases/03-web-compatibility-prompt-testing/03-CONTEXT.md
+Resume file: None
+
+## Operator Next Steps
+
+- Start the next milestone with /gsd-new-milestone
