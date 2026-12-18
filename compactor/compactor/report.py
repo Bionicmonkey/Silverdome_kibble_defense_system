@@ -30,6 +30,13 @@ class EventRow:
     would_cull: int
     kept: int
     status: str
+    # Phase 2 apply-mode fields (02-01). Defaults keep existing positional and
+    # keyword construction (test_report.py, test_seam.py) working unchanged.
+    # `name` is the resolved name for the event (cat name or "No Name"); it is
+    # populated by the pipeline and carried for future display layers.
+    renamed: int = 0
+    culled: int = 0
+    name: str = ""
 
 
 @dataclass
@@ -89,10 +96,14 @@ def format_run_report(report: RunReport) -> str:
         "--- Events ---",
     ]
     for row in report.events:
-        lines.append(
+        line = (
             f"{row.date_str} | {row.animal} | images={row.images} | "
             f"would_cull={row.would_cull} | kept={row.kept} | {row.status}"
         )
+        if not report.dry_run:
+            # Apply mode carries the ACTUAL mutation counts (02-01).
+            line += f" | renamed={row.renamed} | culled={row.culled}"
+        lines.append(line)
 
     processed = sum(1 for r in report.events if r.status == "processed")
     skipped = sum(1 for r in report.events if r.status == "skipped-in-progress")
@@ -100,12 +111,18 @@ def format_run_report(report: RunReport) -> str:
     culled = sum(r.would_cull for r in report.events if r.status == "processed")
 
     lines.append("--- Totals ---")
-    lines.append(
+    totals = (
         f"Events processed: {processed} | "
         f"Events skipped (in-progress): {skipped} | "
         f"Images would be culled: {culled} | "
         f"Errors: {errored}"
     )
+    if not report.dry_run:
+        # Apply mode: actual renamed/culled totals across processed rows.
+        renamed_total = sum(r.renamed for r in report.events if r.status == "processed")
+        culled_total = sum(r.culled for r in report.events if r.status == "processed")
+        totals += f" | Renamed: {renamed_total} | Culled: {culled_total}"
+    lines.append(totals)
     lines.append("--- Errors ---")
     if report.errors:
         for err in report.errors:

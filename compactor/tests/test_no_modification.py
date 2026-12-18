@@ -8,6 +8,13 @@ the actual entry point and exit code, not an in-process shortcut.
 This test is the PERMANENT regression lock for Phase 2 (which WILL add
 deletion behind --apply): any future phase that adds a write path must
 consciously update this test — it must not start failing silently.
+
+PHASE 2 SPLIT (Plan 02-01 — deliberate, not silent): the two dry-run tests
+in TestZeroModification below are UNCHANGED (the SAFE-01 lock is intact and
+still passes). A third test, TestApplyMutation, was added for the --apply
+write path that Phase 2 introduces: it mutates as projected (kept files
+renamed to the marked format, non-event files survive). Dry-run remains the
+DEFAULT; --apply is opt-in.
 """
 
 import json
@@ -154,3 +161,55 @@ class TestZeroModification:
             f"dry-run must not add/remove files: added={after_names - before_names} "
             f"removed={before_names - after_names}"
         )
+
+
+class TestApplyMutation:
+    """Phase 2 (Plan 02-01): the --apply write path mutates as projected.
+
+    Added deliberately when Phase 2 introduced the destructive pass — the two
+    dry-run tests in TestZeroModification above are UNCHANGED (SAFE-01 lock
+    intact). This burst's events all sit within the keep-all tier, so nothing
+    is culled here; culling is proven in test_pipeline.py's 48-image burst.
+    """
+
+    def test_cli_apply_mutates_as_projected(self, burst_setup):
+        """--apply renames kept files to the marked format and leaves the
+        non-event files untouched; the cat event is an error (naming deferred
+        to Plan 02-02) so its files are NOT mutated."""
+        td, cfg_path = burst_setup
+        before_names = set(_snapshot(td))
+
+        env = os.environ.copy()
+        # Hermetic: the subprocess must import the WORKTREE's MonitorAppweb.
+        env["PYTHONPATH"] = str(_MONITORAPPWEB) + os.pathsep + env.get("PYTHONPATH", "")
+        env["PYTHONIOENCODING"] = "utf-8"
+
+        proc = subprocess.run(
+            [sys.executable, "-m", "compactor", "--config", str(cfg_path), "--apply"],
+            cwd=str(PROJECT_ROOT),
+            env=env,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=120,
+        )
+
+        assert proc.returncode == 0, f"CLI exited {proc.returncode}; stderr: {proc.stderr}"
+        assert "APPLY" in proc.stdout, proc.stdout
+
+        after_names = set(_snapshot(td))
+
+        # Non-event files survive untouched (T-02-02 scope discipline).
+        assert "notes.txt" in after_names
+        assert "20261112_10_30_00 Arm Closed.txt" in after_names
+
+        # The opossum x3 and dog x1 events are renamed to the marked format.
+        assert len([n for n in after_names if "opossum (No Name)" in n]) == 3
+        assert len([n for n in after_names if "dog (No Name)" in n]) == 1
+        # No original (unmarked) opossum/dog event files remain.
+        assert not any(n.endswith(" opossum.jpg") for n in after_names)
+        assert not any(n.endswith(" dog.jpg") for n in after_names)
+
+        # The cat event is an error (cat naming deferred to Plan 02-02): its
+        # files are NOT mutated — they keep their original names.
+        assert len([n for n in after_names if n.endswith(" cat.jpg")]) == 2
+        assert not any("cat (No Name)" in n for n in after_names)

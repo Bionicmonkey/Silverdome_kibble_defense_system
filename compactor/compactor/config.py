@@ -52,6 +52,12 @@ class CompactorConfig:
     ollama_timeout_seconds: int
     ollama_keep_alive: str
     ollama_num_ctx: Optional[int]
+    # Phase 2 identification keys (02-01). Defaults live on the dataclass so
+    # existing keyword construction (test_settling/test_parity/test_seam) keeps
+    # working; load_config also applies them via raw.get(key, default).
+    prompt_file: str = "identify_prompt.txt"  # D-08: user-provided prompt path
+    probe_margin: int = 3  # D-12: outlier-end exclusion margin for probes
+    identify_retries: int = 3  # D-02: LLM identify retry count
 
 
 def _require_int(value, name, minimum=None):
@@ -133,6 +139,12 @@ def validate_config(cfg: CompactorConfig) -> None:
     if cfg.ollama_num_ctx is not None:
         _require_int(cfg.ollama_num_ctx, "ollama.num_ctx", minimum=1)
 
+    # --- Phase 2 identification keys (02-01) ---
+    _require_int(cfg.probe_margin, "probe_margin", minimum=0)
+    _require_int(cfg.identify_retries, "identify_retries", minimum=0)
+    if not isinstance(cfg.prompt_file, str) or not cfg.prompt_file.strip():
+        raise ConfigError(f"prompt_file must be a non-empty string, got: {cfg.prompt_file!r}")
+
 
 def load_config(path: Path) -> CompactorConfig:
     """Load + validate the JSON config at path (D-10). Raises ConfigError.
@@ -187,6 +199,9 @@ def load_config(path: Path) -> CompactorConfig:
         ollama_timeout_seconds=ollama_raw.get("timeout_seconds", 120),
         ollama_keep_alive=ollama_raw.get("keep_alive", "5m"),
         ollama_num_ctx=ollama_raw.get("num_ctx", None),
+        prompt_file=raw.get("prompt_file", "identify_prompt.txt"),
+        probe_margin=raw.get("probe_margin", 3),
+        identify_retries=raw.get("identify_retries", 3),
     )
 
     # --- value validation (fail-fast, names the offending key) ---
