@@ -1,0 +1,12 @@
+# Line-ending policy for the deployment scripts.
+#
+# This repo checks out with core.autocrlf=true (user global config), which
+# re-materializes every text file with CRLF in the Windows working tree.
+# run-compactor.sh must stay LF: a CRLF bash launcher fails on Ubuntu with
+# "bash\r: command not found", and deploy-to-e.bat would propagate that to
+# E:\compactor and onward to the Linux target. Pinning the endings here makes
+# checkouts deterministic regardless of the local autocrlf setting.
+#
+# Git blobs are already LF for both files, so no renormalization is needed.
+*.sh  text eol=lf
+*.bat text eol=crlf
