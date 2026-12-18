@@ -313,6 +313,60 @@ class TestIdentifyEventRetrySurface:
         assert len(calls) == 0
 
 
+class TestLoadPromptText:
+    """D-08: a missing or empty prompt file fails loudly naming the path —
+    it must never silently become an empty prompt."""
+
+    def test_missing_prompt_file_raises_naming_path(self, tmp_path):
+        from compactor.config import ConfigError
+        from compactor.identify import load_prompt_text
+
+        cfg = make_config()
+        cfg.prompt_file = str(tmp_path / "no_such_prompt.txt")
+        cfg.config_path = None
+        with pytest.raises(ConfigError) as excinfo:
+            load_prompt_text(cfg)
+        assert "no_such_prompt.txt" in str(excinfo.value)
+        assert "not found" in str(excinfo.value).lower()
+
+    def test_empty_prompt_file_raises_naming_path(self, tmp_path):
+        from compactor.config import ConfigError
+        from compactor.identify import load_prompt_text
+
+        prompt = tmp_path / "empty_prompt.txt"
+        prompt.write_text("   \n  ", encoding="utf-8")
+        cfg = make_config()
+        cfg.prompt_file = str(prompt)
+        cfg.config_path = None
+        with pytest.raises(ConfigError) as excinfo:
+            load_prompt_text(cfg)
+        assert "empty_prompt.txt" in str(excinfo.value)
+        assert "empty" in str(excinfo.value).lower()
+
+    def test_relative_prompt_file_resolves_against_config_dir(self, tmp_path):
+        """A relative prompt_file resolves against the CONFIG FILE's directory,
+        not the cwd — so the CLI works from any directory."""
+        from compactor.identify import load_prompt_text
+
+        cfg_dir = tmp_path / "cfg"
+        cfg_dir.mkdir()
+        (cfg_dir / "identify_prompt.txt").write_text("the prompt", encoding="utf-8")
+        cfg = make_config()
+        cfg.prompt_file = "identify_prompt.txt"
+        cfg.config_path = str(cfg_dir / "compactor.json")
+        assert load_prompt_text(cfg) == "the prompt"
+
+    def test_absolute_prompt_file_used_as_is(self, tmp_path):
+        from compactor.identify import load_prompt_text
+
+        prompt = tmp_path / "abs_prompt.txt"
+        prompt.write_text("abs prompt", encoding="utf-8")
+        cfg = make_config()
+        cfg.prompt_file = str(prompt)
+        cfg.config_path = None
+        assert load_prompt_text(cfg) == "abs prompt"
+
+
 class TestGapPurity:
     """GROUP-02: no literal gap value in identify.py or naming.py (same
     source-scan technique as test_seam.py::TestGapConstantPurity)."""
