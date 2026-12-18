@@ -58,6 +58,11 @@ class CompactorConfig:
     prompt_file: str = "identify_prompt.txt"  # D-08: user-provided prompt path
     probe_margin: int = 3  # D-12: outlier-end exclusion margin for probes
     identify_retries: int = 3  # D-02: LLM identify retry count
+    # Set by load_config to the config file's path (02-02): a RELATIVE
+    # prompt_file resolves against this file's parent directory, not the cwd,
+    # so the CLI works from any directory. None for direct dataclass
+    # construction (tests) — resolve_prompt_file then falls back to the cwd.
+    config_path: Optional[str] = None
 
 
 def _require_int(value, name, minimum=None):
@@ -146,6 +151,22 @@ def validate_config(cfg: CompactorConfig) -> None:
         raise ConfigError(f"prompt_file must be a non-empty string, got: {cfg.prompt_file!r}")
 
 
+def resolve_prompt_file(cfg: CompactorConfig) -> Path:
+    """Resolve cfg.prompt_file to an absolute path (02-02, D-08).
+
+    A RELATIVE prompt_file resolves against the PARENT DIRECTORY OF THE CONFIG
+    FILE (cfg.config_path), not the cwd, so the CLI works from any directory.
+    An absolute prompt_file is used as-is. When config_path is unknown (direct
+    dataclass construction in tests), falls back to the cwd.
+    """
+    p = Path(cfg.prompt_file)
+    if p.is_absolute():
+        return p
+    if cfg.config_path:
+        return Path(cfg.config_path).parent / p
+    return Path.cwd() / p
+
+
 def load_config(path: Path) -> CompactorConfig:
     """Load + validate the JSON config at path (D-10). Raises ConfigError.
 
@@ -202,6 +223,7 @@ def load_config(path: Path) -> CompactorConfig:
         prompt_file=raw.get("prompt_file", "identify_prompt.txt"),
         probe_margin=raw.get("probe_margin", 3),
         identify_retries=raw.get("identify_retries", 3),
+        config_path=str(path),
     )
 
     # --- value validation (fail-fast, names the offending key) ---

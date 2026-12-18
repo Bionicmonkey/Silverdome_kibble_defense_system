@@ -1,0 +1,1 @@
+Look at the cat in this picture - if it is organge return 'PUMPKIN' only if gray return 'FLUFFY' only.  if there is no cat return 'NoName'
