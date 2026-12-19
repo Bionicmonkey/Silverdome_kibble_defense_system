@@ -74,7 +74,7 @@ class Program
             string? rawOutput = null;
             try
             {
-                rawOutput = await SendImageToOllama(fullPath, prompt, model, resultsDir);
+                rawOutput = await SendImageToOllama(fullPath, prompt, model, resultsDir, think);
             }
             catch (Exception ex)
             {
@@ -263,7 +263,7 @@ class Program
         return result.ToArray();
     }
 
-    private static async Task<string?> SendImageToOllama(string imagePath, string prompt, string model, string resultsDir)
+    private static async Task<string?> SendImageToOllama(string imagePath, string prompt, string model, string resultsDir, bool? think)
     {
         // Single query image scaled to 800px max edge.
         var jpegBytes = File.ReadAllBytes(imagePath);
@@ -273,21 +273,30 @@ class Program
         // System prompt sets the model's role as a porch-animal classifier.
         const string SystemPrompt = "You are an animal classifier that inspects porch camera photos and identifies opossums, cats, or reports none if no animals are present.";
 
-        var payload = new
+        // Dictionary payload so the think key can be added conditionally. The nested
+        // message objects remain anonymous: System.Text.Json serializes object-typed
+        // values by their runtime type, so the wire shape is unchanged.
+        var payload = new Dictionary<string, object>
         {
-            model,
-            messages = (object)new object[]
+            ["model"] = model,
+            ["messages"] = new object[]
             {
-                (object)new { role = "system", content = SystemPrompt },
-                (object)new
+                new { role = "system", content = SystemPrompt },
+                new
                 {
                     role = "user",
                     content = prompt,
                     images = new[] { imageBase64 },
                 },
             },
-            stream = false,
+            ["stream"] = false,
         };
+
+        // HARD INVARIANT: the think key exists ONLY when a flag was passed. With
+        // neither flag the request is semantically identical to the pre-change
+        // payload — every existing quickvalidator*.bat launcher depends on this.
+        if (think.HasValue)
+            payload["think"] = think.Value;
 
         var jsonBody = JsonSerializer.Serialize(payload);
         var content = new StringContent(jsonBody, null, "application/json");
