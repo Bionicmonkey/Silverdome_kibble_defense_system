@@ -40,6 +40,10 @@ class Program
         string folderPath = tuple.folder;
         string prompt = tuple.prompt;
         string model = tuple.model;
+        bool? think = tuple.think;
+        string thinkMode = think.HasValue
+            ? (think.Value ? "enabled (--think)" : "disabled (--no-think)")
+            : "model default (flag omitted)";
         var jpgFiles = FindJpgFiles(folderPath).ToArray();
         if (jpgFiles.Length == 0)
         {
@@ -54,6 +58,7 @@ class Program
         Console.WriteLine($"=== Ollama Image Batcher ===");
         Console.WriteLine($"  Folder:   {folderPath}");
         Console.WriteLine($"  Model:    {model}");
+        Console.WriteLine($"  Think:    {thinkMode}");
         Console.WriteLine($"  Images:   {jpgFiles.Length}");
         Console.WriteLine($"  Results:  {resultsDir}");
         Console.WriteLine();
@@ -134,12 +139,14 @@ class Program
     }
     private static void PrintHelp()
     {
-        Console.WriteLine("Usage: ollama-batcher --folder <path> --prompt \"text\" --model <name>");
+        Console.WriteLine("Usage: ollama-batcher --folder <path> --prompt \"text\" --model <name> [--think | --no-think]");
         Console.WriteLine();
         Console.WriteLine("Options:");
         Console.WriteLine("  --folder   Path to folder containing JPG images (required)");
         Console.WriteLine("  --prompt   Text prompt to send with each image (required)");
         Console.WriteLine("  --model    Ollama model name (default: qwencritter25)");
+        Console.WriteLine("  --think    Enable thinking mode for the run (sends \"think\": true; requires a thinking-capable model such as qwen4:35b-a3b)");
+        Console.WriteLine("  --no-think Disable thinking mode for the run (sends \"think\": false)");
         Console.WriteLine("  --help     Display this help information");
         Console.WriteLine();
         Console.WriteLine("Example:");
@@ -149,11 +156,12 @@ class Program
 
     // ── Args parsing ────────────────────────────────────────────────────
 
-    private static (string folder, string prompt, string model)? ParseArgs(string[] args)
+    private static (string folder, string prompt, string model, bool? think)? ParseArgs(string[] args)
     {
         string? folder = null;
         string? prompt = null;
         string? model = null;
+        bool? think = null;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -168,12 +176,21 @@ class Program
                 case "--model" when i + 1 < args.Length:
                     model = args[++i];
                     break;
+                // Valueless flags: these never consume the adjacent argument.
+                // If both --think and --no-think are passed, the last one wins —
+                // consistent with how duplicate --folder/--prompt/--model behave.
+                case "--think":
+                    think = true;
+                    break;
+                case "--no-think":
+                    think = false;
+                    break;
             }
         }
 
         if (string.IsNullOrWhiteSpace(folder))
         {
-            Console.WriteLine("Usage: ollama-batcher --folder <path> --prompt \"text\" --model <name>");
+            Console.WriteLine("Usage: ollama-batcher --folder <path> --prompt \"text\" --model <name> [--think | --no-think]");
             return null;
         }
 
@@ -194,7 +211,7 @@ class Program
             model = "qwencritter25";
         }
 
-        return (folder!, prompt!, model!);
+        return (folder!, prompt!, model!, think);
     }
 
     // ── File discovery ─────────────────────────────────────────────────
