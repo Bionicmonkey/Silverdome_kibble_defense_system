@@ -1,5 +1,6 @@
 """MonitorApp - Flask application for feeder dashboard."""
 
+import json
 import logging
 import os
 import re
@@ -28,6 +29,10 @@ from MonitorApp.grouping import (  # noqa: F401
 # Additive field on /api/events cluster entries; grouping and display identity
 # remain the full label (D-01, Phase 2 D-09).
 from MonitorApp.species import extract_species
+# Icon resolution: pure helper (icons.py). GENERIC_CAT_ICON is re-exported here
+# for consumers/tests, mirroring the backward-compat re-export pattern used for
+# the grouping names above; resolve_icon is the live consumer in api_events.
+from MonitorApp.icons import GENERIC_CAT_ICON, resolve_icon  # noqa: F401
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -288,6 +293,53 @@ def opossum_photo():
     return send_file(str(OPOSSUM_PHOTO_PATH), mimetype="image/jpeg", max_age=86400)
 
 
+# --- Static asset: per-cat icons ---
+# Unlike opossum32x32.jpg (which sits at the MonitorAppweb ROOT and is reached via
+# parent.parent), the cat icons live INSIDE the package (MonitorApp/icons/) so the
+# compactor's deploy bundle (robocopy .../MonitorApp /E) carries them automatically.
+
+ICONS_DIR = Path(__file__).parent / "icons"
+
+
+def _load_icon_map():
+    """Load the name->icon mapping from icon_map.json. IMPORT-SAFE.
+
+    Returns a dict, or {} on any failure. The try/except is load-bearing:
+    compactor/tests/test_seam.py and test_parity.py do
+    `from MonitorApp.app import ...`, so a missing or corrupt config must never
+    raise at import time and break the compactor's seam or web startup.
+    """
+    path = Path(__file__).parent / "icon_map.json"
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict):
+            return data
+        logger.warning("icon_map.json is not a JSON object; using empty map")
+        return {}
+    except (OSError, ValueError) as exc:
+        logger.warning("icon_map.json load failed (%s); using empty map", exc)
+        return {}
+
+
+ICON_MAP = _load_icon_map()
+
+
+@app.route("/icons/<path:filename>")
+def serve_icon(filename):
+    """Serve a per-cat SVG icon from MonitorApp/icons/.
+
+    Guarded like api_event_image: a .svg extension whitelist plus safe_join keep
+    the route from reading arbitrary files or traversing out of the icons dir.
+    """
+    if not filename.endswith(".svg"):
+        abort(404)
+    filepath = safe_join(str(ICONS_DIR), filename)
+    if not filepath or not os.path.isfile(filepath):
+        abort(404)
+    return send_file(filepath, mimetype="image/svg+xml", max_age=86400)
+
+
 @app.route("/api/events")
 def api_events():
     """Return JSON array of time-clustered event groups + arm action markers."""
@@ -303,12 +355,17 @@ def api_events():
     # Convert cluster dicts to match timeline template expectations
     cluster_entries = []
     for c in clusters:
+        # Additive per-cat icon (WEB-01): resolve the label to an icon filename,
+        # then expose it as a URL or null. ICON_MAP is read from the module global
+        # on each iteration (not snapshotted) so tests can monkeypatch it.
+        icon_fn = resolve_icon(c["animal"], ICON_MAP)
         cluster_entries.append({
             "id": c["id"],
             "start_ts": c["start_ts"],
             "end_ts": c["end_ts"],
             "animal": c["animal"],
             "species": extract_species(c["animal"]),
+            "icon": ("/icons/" + icon_fn) if icon_fn else None,
             "event_count": c["event_count"],
             "last_modified": c["last_modified"],
             "_dt": datetime.fromisoformat(c["last_modified"]),
