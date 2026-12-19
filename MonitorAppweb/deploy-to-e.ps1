@@ -38,16 +38,16 @@ $stagingTemplates  = Join-Path $stagingMonitorApp "templates"
 New-Item -ItemType Directory -Force $stagingTemplates | Out-Null
 New-Item -ItemType Directory -Force $dest             | Out-Null
 
-# Copy package source files
-$pkgFiles = @("app.py","config.py","__init__.py","__main__.py")
-foreach ($f in $pkgFiles) {
-    $pkgSrc = Join-Path (Join-Path $srcDir "MonitorApp") $f
-    if (Test-Path $pkgSrc) {
-        Copy-Item $pkgSrc (Join-Path $stagingMonitorApp $f) -Force
-        Write-Host ("  + MonitorApp/" + $f)
-    } else {
-        Write-Host ("  ! Missing: " + $f)
-    }
+# Copy ALL package source files (*.py). NEVER revert to a hardcoded file list:
+# the package has grown since this script was written - grouping.py (the
+# compactor's grouping seam) and species.py were added AFTER the original
+# whitelist, and a fixed list silently dropped them, producing a deploy that
+# died at runtime with "ModuleNotFoundError: MonitorApp.grouping". Enumerating
+# *.py picks up every current and future module automatically.
+$pkgDir = Join-Path $srcDir "MonitorApp"
+Get-ChildItem $pkgDir -Filter "*.py" -File | ForEach-Object {
+    Copy-Item $_.FullName (Join-Path $stagingMonitorApp $_.Name) -Force
+    Write-Host ("  + MonitorApp/" + $_.Name)
 }
 
 # Copy templates
@@ -77,11 +77,18 @@ Copy-Item ($buildDir + "\*")            ($dest + "\") -Force
 # Cleanup temp
 Remove-Item -Recurse -Force $buildDir | Out-Null
 
-# Verify deployment
-$appPy = Join-Path $dest "MonitorApp/app.py"
-if (-not (Test-Path $appPy)) {
+# Verify deployment - check app.py AND every module app.py / the compactor's
+# seam hard-import (config, grouping, species). A missing one is a runtime
+# ModuleNotFoundError, so fail the deploy loudly here instead of shipping a
+# broken package.
+$requiredModules = @("app.py","config.py","grouping.py","species.py")
+$missing = @()
+foreach ($m in $requiredModules) {
+    if (-not (Test-Path (Join-Path $dest "MonitorApp/$m"))) { $missing += $m }
+}
+if ($missing.Count -gt 0) {
     Write-Host ""
-    Write-Error "[FAIL] Deploy failed - app.py not found in " + $dest
+    Write-Error ("[FAIL] Deploy failed - missing required module(s) in " + $dest + "/MonitorApp: " + ($missing -join ", "))
     exit 1
 }
 
