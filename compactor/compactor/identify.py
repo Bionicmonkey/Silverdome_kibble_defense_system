@@ -31,6 +31,7 @@ This module holds NO gap constant (GROUP-02) — it does no event math.
 
 import base64
 import logging
+import time
 from pathlib import Path
 from typing import Callable, List, Optional
 
@@ -271,10 +272,25 @@ def identify_event(
     if chat is None:
         chat = _build_chat(cfg)
     responses: List[str] = []
-    for idx in probe_idx:
+    total = len(probe_idx)
+    # Progress lines (INFO): a vision + thinking probe can take tens of
+    # seconds, and _probe_with_retry only logs on FAILURE — without these a
+    # slow-but-working pass looks frozen on stderr.
+    for n, idx in enumerate(probe_idx, 1):
+        logger.info(
+            "probe %d/%d: sending image to %s (model %s)...",
+            n, total, cfg.ollama_endpoint, cfg.ollama_model,
+        )
+        start = time.monotonic()
         text = _probe_with_retry(chat, images_b64[idx], cfg, prompt_text)
+        elapsed = time.monotonic() - start
         if text is not None:
+            logger.info("probe %d/%d: responded in %.1fs", n, total, elapsed)
             responses.append(text)
+        else:
+            logger.warning(
+                "probe %d/%d: no usable response after %.1fs", n, total, elapsed
+            )
     return majority_vote(responses)
 
 

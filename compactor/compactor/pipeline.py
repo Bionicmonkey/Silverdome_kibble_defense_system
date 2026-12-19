@@ -248,7 +248,15 @@ def apply_events(events, cfg: CompactorConfig, run_time) -> RunReport:
     audit.configure(resolve_audit_log(cfg))
     rows: List[EventRow] = []
     errors: List[str] = []
-    for ev in events:
+    total = len(events)
+    # Progress line (INFO) per event: an --apply pass over a large events dir
+    # is many minutes of quiet work otherwise (each cat event alone can take
+    # ~90s of Ollama probes). The index lets the operator gauge progress.
+    for n, ev in enumerate(events, 1):
+        logger.info(
+            "event %d/%d: %s %s (%d images)",
+            n, total, ev.date_str, ev.animal, ev.event_count,
+        )
         try:
             rows.append(_apply_one_event(ev, cfg))
         except Exception as exc:  # isolation boundary — record and continue

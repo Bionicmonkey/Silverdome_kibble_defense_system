@@ -1,7 +1,6 @@
 """Configuration constants for MonitorApp."""
 
 import logging
-import sys
 from pathlib import Path
 
 VERSION = "0.1.0"
@@ -16,14 +15,16 @@ HOST = "0.0.0.0"
 PORT = 8080
 
 # --- Path validation ---
+#
+# Validity flags are computed at import, but importing this module must NOT
+# print anything: the compactor imports MonitorApp.config through its grouping
+# seam, and these Windows-first paths mean nothing on its host — the old
+# module-level warnings fired there as alarming stderr noise on every run.
+# MonitorApp's own startup warning lives in __main__.py (which checks
+# DETECTOR_PATH_VALID); the getters below warn on demand when an invalid path
+# is actually used.
 
-DETECTOR_PATH_VALID = False
-if ANIMAL_DETECTOR_PATH.exists() and ANIMAL_DETECTOR_PATH.is_dir():
-    DETECTOR_PATH_VALID = True
-else:
-    _msg = f"WARNING: AnimalDetector path does not exist or is not a directory: {ANIMAL_DETECTOR_PATH.resolve()}"
-    logger.warning(_msg)
-    sys.stderr.write(_msg + "\n")
+DETECTOR_PATH_VALID = ANIMAL_DETECTOR_PATH.exists() and ANIMAL_DETECTOR_PATH.is_dir()
 
 def get_state_file_path() -> str:
     """Return the full string path of STATE_FILE, or empty string if invalid."""
@@ -45,10 +46,4 @@ def get_snapshot_file_path() -> str:
 
 # D-05 (compactor Phase 1): aligned to the test folder so the web timeline and the compactor read the same data during grouping-parity verification.
 EVENTS_DIR = Path(r"C:\AnimalDetectorRoot\events")
-EVENTS_DIR_VALID = False
-if EVENTS_DIR.exists() and EVENTS_DIR.is_dir():
-    EVENTS_DIR_VALID = True
-else:
-    _msg = f"WARNING: events path does not exist or is not a directory: {EVENTS_DIR.resolve()}"
-    logger.warning(_msg)
-    sys.stderr.write(_msg + "\n")
+EVENTS_DIR_VALID = EVENTS_DIR.exists() and EVENTS_DIR.is_dir()
