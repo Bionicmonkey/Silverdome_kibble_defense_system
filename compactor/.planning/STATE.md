@@ -3,7 +3,7 @@ gsd_state_version: "1.0"
 milestone: v1.0
 status: Awaiting next milestone
 stopped_at: Phase 03 complete — all phases complete
-last_updated: "2026-12-19T17:05:17.318Z"
+last_updated: "2026-12-19T17:16:13.049Z"
 last_activity: 2026-12-19
 last_activity_desc: Completed quick task 261219-fd9 (think flags for quickvalidator)
 current_phase: 03
@@ -107,6 +107,7 @@ None yet.
 | 2 | Pin LF endings for run-compactor.sh via compactor/.gitattributes (autocrlf CRLF landmine fix after quick task 261218-iqo) | 2026-12-18 | 9b08460 | — |
 | 261219-fd9 | Add --think/--no-think CLI flags to quickvalidator (ollama-batcher) for A/B testing thinking mode impact on accuracy | 2026-12-19 | 19c08a8 | [261219-fd9-add-think-no-think-cli-flags-to-quickval](./quick/261219-fd9-add-think-no-think-cli-flags-to-quickval/) |
 | 4 | Simplify run-compactor.sh to a thin launcher: compactor.json is the single config source; script just execs .venv/bin/python -m compactor --config compactor.json with args passthrough (dropped events-dir re-derivation, MonitorAppweb discovery, venv bootstrap, .run-config.json regeneration) | 2026-12-19 | 9339e9a | — |
+| 5 | Fix MonitorAppweb/deploy-to-e.ps1: stale hardcoded $pkgFiles whitelist omitted grouping.py/species.py (added Dec 17 after the script was written), so E:/MonitorAppweb deploys were missing modules app.py + the compactor seam hard-import (ModuleNotFoundError: MonitorApp.grouping). Now enumerates all *.py, verification checks the imported modules; re-deployed and verified E:/MonitorAppweb imports cleanly | 2026-12-19 | e0d2496 | — |
 
 ## Deferred Items
 
