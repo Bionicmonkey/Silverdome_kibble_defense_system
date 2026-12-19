@@ -595,9 +595,11 @@
                         const isRaccoon = /raccoon|racoon/.test(animalLower);
                         const isFerret = /ferret/.test(animalLower);
                         const highlight = (isOpossum || isRaccoon || isFerret) ? ' highlight' : '';
-                        const iconHtml = isOpossum
-                            ? '<img src="/opossum-icon.jpg" alt="opossum" class="animal-icon" width="24" height="24">'
-                            : getAnimalIcon(iconSource);
+                        const iconHtml = entry.icon
+                            ? '<img src="' + entry.icon + '" alt="" class="animal-icon" width="24" height="24">'
+                            : isOpossum
+                                ? '<img src="/opossum-icon.jpg" alt="opossum" class="animal-icon" width="24" height="24">'
+                                : getAnimalIcon(iconSource);
                         htmlParts.push(
                             '<div class="event-row animal-event' + highlight + '" data-id="' + entry.id + '" data-start="' + entry.start_ts + '" data-end="' + entry.end_ts + '">' +
                             '  <span class="event-dot"></span>' +

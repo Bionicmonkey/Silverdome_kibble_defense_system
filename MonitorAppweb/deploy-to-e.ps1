@@ -59,6 +59,25 @@ if (Test-Path $tmplSrc) {
     }
 }
 
+# Copy per-cat icon assets + config (quick task 261219-ni6). The templates render
+# /icons/<name>.svg via the additive "icon" field on /api/events, so a deploy that
+# skipped these would ship a web app whose images 404. Guarded by Test-Path so a
+# tree without the icons still deploys (the app degrades to emoji/generic).
+$iconsSrc = Join-Path $pkgDir "icons"
+if (Test-Path $iconsSrc) {
+    $stagingIcons = Join-Path $stagingMonitorApp "icons"
+    New-Item -ItemType Directory -Force $stagingIcons | Out-Null
+    Get-ChildItem ($iconsSrc + "\*.svg") -File | ForEach-Object {
+        Copy-Item $_.FullName $stagingIcons -Force
+        Write-Host ("  + MonitorApp/icons/" + $_.Name)
+    }
+}
+$iconMapSrc = Join-Path $pkgDir "icon_map.json"
+if (Test-Path $iconMapSrc) {
+    Copy-Item $iconMapSrc $stagingMonitorApp -Force
+    Write-Host "  + MonitorApp/icon_map.json"
+}
+
 # Copy root-level assets and metadata
 Write-Host ""
 @("opossum.jpg","opossum32x32.jpg","pyproject.toml","README.md") | ForEach-Object {
@@ -89,6 +108,14 @@ foreach ($m in $requiredModules) {
 if ($missing.Count -gt 0) {
     Write-Host ""
     Write-Error ("[FAIL] Deploy failed - missing required module(s) in " + $dest + "/MonitorApp: " + ($missing -join ", "))
+    exit 1
+}
+
+# The generic cat icon is the fallback for unnamed cats; a deploy that silently
+# dropped it would lose that fallback at runtime, so fail loudly here too.
+if (-not (Test-Path (Join-Path $dest "MonitorApp/icons/cat-generic.svg"))) {
+    Write-Host ""
+    Write-Error ("[FAIL] Deploy failed - missing MonitorApp/icons/cat-generic.svg in " + $dest)
     exit 1
 }
 
