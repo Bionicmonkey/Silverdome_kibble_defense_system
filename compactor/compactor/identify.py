@@ -196,7 +196,7 @@ def _probe_call_kwargs(cfg: CompactorConfig, b64: str, prompt_text: str) -> dict
         "model": cfg.ollama_model,
         "messages": [{"role": "user", "content": prompt_text, "images": [b64]}],
         "stream": False,
-        "think": False,
+        "think": True,
         "keep_alive": cfg.ollama_keep_alive,
     }
     if cfg.ollama_num_ctx is not None:

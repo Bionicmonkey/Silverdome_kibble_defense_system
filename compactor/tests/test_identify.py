@@ -276,7 +276,7 @@ class TestIdentifyEventRetrySurface:
         kwargs = calls[0]
         assert kwargs["model"] == "qwencritter25"
         assert kwargs["stream"] is False
-        assert kwargs["think"] is False
+        assert kwargs["think"] is True
         assert kwargs["keep_alive"] == "5m"
         assert "options" not in kwargs, "options present only when num_ctx is set"
         message = kwargs["messages"][0]
