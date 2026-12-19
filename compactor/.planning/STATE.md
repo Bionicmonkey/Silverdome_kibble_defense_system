@@ -3,9 +3,9 @@ gsd_state_version: "1.0"
 milestone: v1.0
 status: Awaiting next milestone
 stopped_at: Phase 03 complete — all phases complete
-last_updated: "2026-12-19T17:16:13.049Z"
+last_updated: "2026-12-19T22:32:32.299Z"
 last_activity: 2026-12-19
-last_activity_desc: Completed quick task 261219-fd9 (think flags for quickvalidator)
+last_activity_desc: Completed quick task 261219-ni6 (differentiated per-cat icons for MonitorAppweb)
 current_phase: 03
 progress:
   total_phases: 3
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-18)
 Phase: Milestone v1.0 complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-12-19 — Completed quick task 261219-fd9: Add --think/--no-think CLI flags to quickvalidator (ollama-batcher) for A/B testing thinking mode impact on accuracy
+Last activity: 2026-12-19 — Completed quick task 261219-ni6: Add differentiated per-cat icons to MonitorAppweb timeline+dashboard — five hand-authored SVG cat heads + icon_map.json config, additive /api/events icon field, traversal-guarded SVG route, opossum/emoji fallbacks preserved
 
 ## Performance Metrics
 
@@ -108,6 +108,8 @@ None yet.
 | 261219-fd9 | Add --think/--no-think CLI flags to quickvalidator (ollama-batcher) for A/B testing thinking mode impact on accuracy | 2026-12-19 | 19c08a8 | [261219-fd9-add-think-no-think-cli-flags-to-quickval](./quick/261219-fd9-add-think-no-think-cli-flags-to-quickval/) |
 | 4 | Simplify run-compactor.sh to a thin launcher: compactor.json is the single config source; script just execs .venv/bin/python -m compactor --config compactor.json with args passthrough (dropped events-dir re-derivation, MonitorAppweb discovery, venv bootstrap, .run-config.json regeneration) | 2026-12-19 | 9339e9a | — |
 | 5 | Fix MonitorAppweb/deploy-to-e.ps1: stale hardcoded $pkgFiles whitelist omitted grouping.py/species.py (added Dec 17 after the script was written), so E:/MonitorAppweb deploys were missing modules app.py + the compactor seam hard-import (ModuleNotFoundError: MonitorApp.grouping). Now enumerates all *.py, verification checks the imported modules; re-deployed and verified E:/MonitorAppweb imports cleanly | 2026-12-19 | e0d2496 | — |
+| 6 | Silence MonitorAppweb import-time path warnings (red herring: severe-looking stderr noise on every Linux compactor run) and add per-probe + per-event INFO progress logging so slow --apply passes show visible progress | 2026-12-19 | 130b4d1 | — |
+| 261219-ni6 | Add differentiated per-cat icons to MonitorAppweb timeline+dashboard: five hand-authored SVG cat heads (DOGE cream, PUMPKIN orange, FLUFFY even-gray, EARL GRAY gray-with-bold-spots, generic fallback) + icon_map.json name-to-icon config; import-safe app.py load, additive /api/events icon field, traversal-guarded SVG route, template wiring preserving opossum/emoji fallbacks, deploy-to-e.ps1 bundling | 2026-12-19 | c6249be | [261219-ni6-monitor-app-web-does-need-one-upgrade-th](./quick/261219-ni6-monitor-app-web-does-need-one-upgrade-th/) |
 
 ## Deferred Items
 
