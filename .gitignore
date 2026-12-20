@@ -29,6 +29,9 @@ last_no_animal.jpg
 last_detection_state.txt
 last_ollama_call.txt
 
+# ─── Event images (detector runtime data — never commit) ───
+events/
+
 # ─── Config with secrets/paths (if present at repo root) ───
 system.json
 animals.json
@@ -63,6 +66,7 @@ newdetector - windows/
 newdetector/e/
 newdetector.zip
 MonitorAppweb/copies
+MonitorAppweb/build/
 
 # ─── Generated test output (results/README.md stays tracked) ───
 quickvalidator/results/
