@@ -83,8 +83,3 @@ Webcam (DShow) ──→ newdetector (capture → diff-gate → Ollama CLI) ─�
 - **Python app**: `python -m MonitorApp` from the `MonitorAppweb` directory (Flask dev server on port 8080).
 - **Compactor**: `pip install -e .` in the `compactor/` directory, then run on a schedule — `python -m compactor` (or the bundled `run-compactor.sh` / Windows Task Scheduler). Configuration lives in `compactor.json`.
 
-## Future Directions
-
-- Migrate MoveArm out entirely once all hardware runs through newdetector's ArmController.
-- migrate the whole stack into Raspi-5 type hardware with on-device inference so the device requires only power plug and wifi.
-
