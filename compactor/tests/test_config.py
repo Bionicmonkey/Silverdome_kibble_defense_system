@@ -79,7 +79,7 @@ class TestShippedConfig:
         assert cfg.cull_curve[-1].max_distance_seconds is None
         assert all(tier.keep_every >= 1 for tier in cfg.cull_curve)
         assert cfg.ollama_endpoint.startswith("http://")
-        assert cfg.ollama_model == "qwencritter25"
+        assert cfg.ollama_model == "qwen3.5:4b"
 
     def test_effective_settling_threshold_derives_from_gap(self):
         """D-07: None -> 3 * EVENT_GAP_SECONDS (imported constant, not literal)."""

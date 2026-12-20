@@ -61,7 +61,8 @@ class CompactorConfig:
     # Plan 02-03 (T-02-09): the audit log for destructive operations. A
     # RELATIVE audit_log resolves against the config file's parent directory
     # (resolve_audit_log), mirroring prompt_file — never the events dir.
-    audit_log: str = "audit.jsonl"
+    # Set to None to disable audit logging entirely.
+    audit_log: Optional[str] = "audit.jsonl"
     # Set by load_config to the config file's path (02-02): a RELATIVE
     # prompt_file resolves against this file's parent directory, not the cwd,
     # so the CLI works from any directory. None for direct dataclass
@@ -154,8 +155,10 @@ def validate_config(cfg: CompactorConfig) -> None:
     if not isinstance(cfg.prompt_file, str) or not cfg.prompt_file.strip():
         raise ConfigError(f"prompt_file must be a non-empty string, got: {cfg.prompt_file!r}")
     # --- audit log (Plan 02-03, T-02-09) ---
-    if not isinstance(cfg.audit_log, str) or not cfg.audit_log.strip():
-        raise ConfigError(f"audit_log must be a non-empty string, got: {cfg.audit_log!r}")
+    # None disables audit logging; otherwise must be a non-empty string.
+    if cfg.audit_log is not None:
+        if not isinstance(cfg.audit_log, str) or not cfg.audit_log.strip():
+            raise ConfigError(f"audit_log must be a non-empty string or null, got: {cfg.audit_log!r}")
 
 
 def resolve_prompt_file(cfg: CompactorConfig) -> Path:
@@ -174,7 +177,7 @@ def resolve_prompt_file(cfg: CompactorConfig) -> Path:
     return Path.cwd() / p
 
 
-def resolve_audit_log(cfg: CompactorConfig) -> Path:
+def resolve_audit_log(cfg: CompactorConfig) -> Optional[Path]:
     """Resolve cfg.audit_log to an absolute path (Plan 02-03, T-02-09).
 
     Mirrors resolve_prompt_file: a RELATIVE audit_log resolves against the
@@ -183,7 +186,12 @@ def resolve_audit_log(cfg: CompactorConfig) -> Path:
     events dir (the plan's safety prohibition). An absolute audit_log is used
     as-is. When config_path is unknown (direct dataclass construction in
     tests), falls back to the cwd.
+
+    Returns None when cfg.audit_log is None (audit disabled), so
+    pipeline.py passes None into audit.configure and the no-op branch engages.
     """
+    if cfg.audit_log is None:
+        return None
     p = Path(cfg.audit_log)
     if p.is_absolute():
         return p
