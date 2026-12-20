@@ -34,7 +34,7 @@ A always-on PC connected to both the webcam and the TIC500 controller via USB/se
 
 ## Projects in this Repository
 
-Located at `C:\AnimalDetectorRoot\` — six distinct sub-projects:
+Located at `C:\AnimalDetectorRoot\` — seven distinct sub-projects:
 
 | # | Folder | Language / Stack | Purpose |
 |---|--------|------------------|---------|
@@ -42,8 +42,9 @@ Located at `C:\AnimalDetectorRoot\` — six distinct sub-projects:
 | 2 | **ollama-batcher** (inside `quickvalidator/`) | C# (.NET 10) | Batch CLI tool for offline image validation. Loads JPGs from a folder, sends them to Ollama with a custom prompt, saves structured results. Used in training / model evaluation workflows (`quickvalidator.bat` variants). |
 | 3 | **MoveArm** | C# (.NET 10) | Standalone CLI for direct stepper-motor arm control via `ticcmd`. Deprecated — functionality is now embedded inside `newdetector`'s `ArmController` module. Kept as a reference / fallback. |
 | 4 | **MonitorAppweb** | Python 3.11 + Flask | Web dashboard serving the feeder's current arm state, live camera snapshot stream, and browsable event-history timeline. Accessible from any browser on the home LAN (port 8080). |
-| 5 | **FeederMachine** | Hardware / CAD | 3D-printed mechanical assembly — STL files for all printed parts, design photos, and a BOM with hardware source links (Pololu TIC500, Creality stepper motor, etc.). Build guide in `Readme.txt`. |
-| 6 | **RunningFolder** | — | Placeholder / staging folder. Status unknown. |
+| 5 | **compactor** | Python 3.11 | Periodic CLI batch transformer for the `events/` folder. Culls redundant images from multi-image events via a distance-based keep-rate curve, and identifies individual cats by name using a local LLM (qwen3.5:4b), renaming event images so the cat's name becomes part of the event series. Shares MonitorAppweb's event-grouping logic so culling and renaming never fragment the timeline. Runs on a schedule (Windows Task Scheduler), not continuously, to avoid conflicting with the detector and dashboard. |
+| 6 | **FeederMachine** | Hardware / CAD | 3D-printed mechanical assembly — STL files for all printed parts, design photos, and a BOM with hardware source links (Pololu TIC500, Creality stepper motor, etc.). Build guide in `Readme.txt`. |
+| 7 | **RunningFolder** | — | Placeholder / staging folder. Status unknown. |
 
 ## System Architecture (Logical Flow)
 
@@ -59,7 +60,7 @@ Webcam (DShow) ──→ newdetector (capture → diff-gate → Ollama CLI) ─�
 
 - **`state.txt`** — plain-text arm state (`open` / `closed`), written by `newdetector`, read by `MonitorAppweb`.
 - **`temp.jpg`** — latest captured frame, shared between `newdetector` (writer) and `MonitorAppweb` (reader for `/snapshot`).
-- **`events/`** — timestamped event photos and arm-action logs, consumed by the MonitorApp timeline.
+- **`events/`** — timestamped event photos and arm-action logs, consumed by the MonitorApp timeline and periodically culled + cat-named by the **compactor**.
 
 ## AI Pipeline
 
@@ -80,6 +81,7 @@ Webcam (DShow) ──→ newdetector (capture → diff-gate → Ollama CLI) ─�
 
 - **C# projects**: `dotnet build` / `dotnet publish --runtime win-x64`. Output deployed to `C:\altcode\AnimalDetector\`.
 - **Python app**: `python -m MonitorApp` from the `MonitorAppweb` directory (Flask dev server on port 8080).
+- **Compactor**: `pip install -e .` in the `compactor/` directory, then run on a schedule — `python -m compactor` (or the bundled `run-compactor.sh` / Windows Task Scheduler). Configuration lives in `compactor.json`.
 
 ## Future Directions
 
